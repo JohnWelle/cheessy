@@ -14,7 +14,7 @@ export class GameStorageError extends Error {
 }
 
 async function readStoredGames(): Promise<{ games: Game[]; etag?: string }> {
-  const blob = await get(GAMES_PATH, { access: "private", useCache: false });
+  const blob = await get(GAMES_PATH, { access: "public", useCache: false });
   if (!blob) return { games: [] };
   if (blob.statusCode !== 200 || !blob.stream) {
     throw new GameStorageError("The stored game file could not be read.");
@@ -92,7 +92,7 @@ export async function saveGames(input: Game[]): Promise<number> {
 
   if (changed) {
     await put(GAMES_PATH, JSON.stringify([...merged.values()]), {
-      access: "private",
+      access: "public",
       contentType: "application/json",
       allowOverwrite: true,
       ...(stored.etag ? { ifMatch: stored.etag } : {})
