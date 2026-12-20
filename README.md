@@ -27,7 +27,7 @@ npm run build
 npm run preview
 ```
 
-The current development server runs the Vite frontend. The game-storage adapter is not implemented yet, so the app uses its bundled sample games when the game API is unavailable. Importing games and saving annotations are not functional yet. No environment variables are required to run the demo UI.
+The current development server runs the Vite frontend only; it does not emulate Vercel API routes. The game-storage adapter is not implemented yet, so the app uses its bundled sample games when the game API is unavailable. Importing games and saving annotations are not functional yet. No environment variables are required to run the demo UI.
 
 ## Deployment
 
