@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { listGames } from "../server/services/store";
+import { listGames } from "../server/services/store.js";
 
 function requestId(req: VercelRequest): string {
   const supplied = req.headers["x-request-id"];
