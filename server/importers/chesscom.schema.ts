@@ -1,19 +1,16 @@
 import { z } from "zod";
 
-const ChessComPlayerSchema = z.object({
-  username: z.string().optional(),
-  result: z.string().optional()
-}).passthrough();
-
 export const ChessComApiGameSchema = z.object({
-  url: z.string().url().optional(),
-  uuid: z.string().min(1).optional(),
+  // These upstream metadata fields are deliberately loose: malformed optional
+  // metadata must not discard an otherwise usable PGN record.
+  url: z.unknown().optional(),
+  uuid: z.unknown().optional(),
   pgn: z.string().optional(),
-  end_time: z.number().int().nonnegative().optional(),
-  white: ChessComPlayerSchema.optional(),
-  black: ChessComPlayerSchema.optional(),
-  time_control: z.string().optional(),
-  rules: z.string().optional()
+  end_time: z.unknown().optional(),
+  white: z.unknown().optional(),
+  black: z.unknown().optional(),
+  time_control: z.unknown().optional(),
+  rules: z.unknown().optional()
 }).passthrough();
 
 export const ChessComArchiveIndexSchema = z.object({
