@@ -1,10 +1,17 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { listGames } from "../server/services/store";
 
+function requestId(req: VercelRequest): string {
+  const supplied = req.headers["x-request-id"];
+  return typeof supplied === "string" && /^[a-zA-Z0-9-]{8,80}$/.test(supplied) ? supplied : crypto.randomUUID();
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const id = requestId(req);
+  res.setHeader("X-Request-Id", id);
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-    return res.status(405).end();
+    return res.status(405).json({ error: "Method not allowed.", requestId: id });
   }
 
   try {
@@ -25,9 +32,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60, stale-while-revalidate=300");
-    return res.status(200).json({ games: filtered, total: filtered.length });
+    return res.status(200).json({ games: filtered, total: filtered.length, requestId: id });
   } catch (error) {
-    console.error(JSON.stringify({ level: "error", operation: "games.list", errorType: error instanceof Error ? error.name : "UnknownError" }));
-    return res.status(503).json({ error: "Game storage is currently unavailable." });
+    console.error(JSON.stringify({ level: "error", operation: "games.list", requestId: id, errorType: error instanceof Error ? error.name : "UnknownError" }));
+    return res.status(503).json({ error: "Game storage is currently unavailable.", requestId: id });
   }
 }
