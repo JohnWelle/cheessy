@@ -27,7 +27,7 @@ The local Vite development server runs the frontend only; it does not emulate Ve
 
 ## Vercel configuration
 
-The project uses a private Vercel Blob store connected to the Vercel project. Vercel Functions access it through Vercel OIDC; no Blob token is required when the project connection supplies OIDC credentials.
+The project uses a public Vercel Blob store connected to the Vercel project. Vercel Functions access it through Vercel OIDC; no Blob token is required when the project connection supplies OIDC credentials.
 
 Configure these environment variables in the Vercel project:
 
@@ -38,7 +38,7 @@ Redeploy after changing environment variables.
 
 ## Game API
 
-Game records are stored as canonical JSON in the private Blob object games.json. The API serves selected game data publicly; the Blob URL and credentials are never exposed.
+Game records are stored as canonical JSON in the public Blob object games.json. The game records are already public Chess.com data, so the Blob object is public as well. Writes still require the Vercel function's server-side credentials; the import endpoint is separately protected by IMPORT_SECRET.
 
 - GET /api/games: list and filter imported games.
 - GET /api/games/:id: retrieve one game, including its PGN.
