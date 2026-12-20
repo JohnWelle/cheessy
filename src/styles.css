@@ -24,3 +24,18 @@
 .footer{text-align:center;padding:20px;color:#657064;font:9px "DM Mono",monospace;letter-spacing:1.5px}
 .footer span{color:var(--accent);padding:0 5px}
 @media(max-width:650px){.topbar-caption{display:none}}
+
+.debug-panel{margin-top:42px;border:1px solid var(--line);border-radius:11px;background:#141a15;overflow:hidden}
+.debug-heading{width:100%;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border:0;background:#1b231c;color:#e8e9e7;text-align:left;font-weight:700}
+.debug-heading small{margin-left:9px;color:var(--muted);font:10px "DM Mono",monospace;font-weight:400}
+.debug-heading>span:last-child{font-size:20px;color:var(--accent)}
+.debug-help{margin:12px 15px;color:var(--muted);font-size:11px}
+.debug-label{display:block;margin:14px 15px 6px;color:#cbd5c3;font-size:11px}
+.debug-import{display:flex;gap:8px;margin:0 15px;align-items:stretch}
+.debug-import input{min-width:0;flex:1;background:#0e120f;color:#e8e9e7;border:1px solid var(--line);border-radius:7px;padding:10px;font-size:12px}
+.debug-import .primary{margin:0;white-space:nowrap}
+.debug-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 15px}
+.debug-actions button{border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:#202820;color:#dce2d8;font-size:11px}
+.debug-actions button:hover{border-color:#849b62}
+.debug-report{display:block;width:calc(100% - 30px);margin:0 15px 15px;min-height:110px;background:#0b0f0c;color:#b9c9ad;border:1px solid var(--line);border-radius:7px;padding:10px;font:10px/1.5 "DM Mono",monospace;resize:vertical;white-space:pre;overflow:auto}
+@media(max-width:480px){.debug-import{flex-direction:column}.debug-import .primary{width:100%}}
