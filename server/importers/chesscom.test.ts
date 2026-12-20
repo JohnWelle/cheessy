@@ -34,14 +34,15 @@ describe("chessComImporter", () => {
       .mockResolvedValueOnce(jsonResponse({
         games: [
           { uuid: "known-id", pgn, white: { username: "PlayerOne" }, black: { username: "PlayerTwo" } },
-          { url: "https://www.chess.com/game/live/12345", pgn }
+          { url: "https://www.chess.com/game/live/12345", pgn },
+          { url: 42, uuid: 123, time_control: ["unexpected"], pgn }
         ]
       }));
     vi.stubGlobal("fetch", fetchMock);
 
     const games = await chessComImporter.fetchGames("PlayerOne");
 
-    expect(games).toHaveLength(2);
+    expect(games).toHaveLength(3);
     expect(games[0].id).toBe("chesscom-known-id");
     expect(games[1].id).toMatch(/^chesscom-derived-[a-f0-9]{32}$/);
     expect(games[1].white).toBe("PlayerOne");
