@@ -1,18 +1,4 @@
-export type PlayerColor = "white" | "black";
-
-export interface Game {
-  id: string;
-  source: string;
-  date: string;
-  white: string;
-  black: string;
-  result: string;
-  myColor: PlayerColor;
-  opening: string;
-  eco: string;
-  timeControl: string;
-  pgn: string;
-}
+export type { Game, PlayerColor } from "./schemas/game";
 
 export interface GameFilters {
   q: string;

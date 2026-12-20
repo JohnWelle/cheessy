@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Game } from "./types";
+import { GameSchema } from "./schemas/game";
 import { sampleGames } from "./lib/sampleGames";
 import Games from "./pages/Games";
 import GamePage from "./pages/Game";
@@ -13,6 +14,7 @@ export default function App() {
   const [selected, setSelected] = useState<Game | null>(null);
   const [loading, setLoading] = useState(true);
   const [usingDemoData, setUsingDemoData] = useState(false);
+  const [viewerUsername] = useState(() => localStorage.getItem("cheessy.username")?.trim() ?? "");
 
   useEffect(() => {
     let cancelled = false;
@@ -20,15 +22,14 @@ export default function App() {
       try {
         const response = await fetch("/api/games");
         if (!response.ok) throw new Error(`Game API returned ${response.status}`);
-        const payload = await response.json() as { games?: Array<Omit<Game, "myColor"> & { myColor?: Game["myColor"] }> };
-        if (!Array.isArray(payload.games)) throw new Error("Unexpected games response");
-        const username = (localStorage.getItem("cheessy.username") ?? "").toLowerCase();
-        const loaded = payload.games.map(game => ({
-          ...game,
-          myColor: game.myColor ?? (username && game.white.toLowerCase() === username ? "white" : "black")
-        }));
+        const payload: unknown = await response.json();
+        if (!payload || typeof payload !== "object" || !("games" in payload) || !Array.isArray(payload.games)) {
+          throw new Error("Unexpected games response");
+        }
+        const parsed = GameSchema.array().safeParse(payload.games);
+        if (!parsed.success) throw new Error("Game API returned invalid game records");
         if (!cancelled) {
-          setGames(loaded);
+          setGames(parsed.data);
           setUsingDemoData(false);
         }
       } catch {
@@ -67,10 +68,10 @@ export default function App() {
         )}
         {loading && <p className="loading-label">Checking your game library…</p>}
         {selected
-          ? <GamePage game={selected} onBack={() => setSelected(null)} />
+          ? <GamePage game={selected} viewerUsername={viewerUsername} onBack={() => setSelected(null)} />
           : view === "games"
-            ? <Games games={games} onOpen={setSelected} />
-            : <Stats games={games} />}
+            ? <Games games={games} viewerUsername={viewerUsername} onOpen={setSelected} />
+            : <Stats games={games} viewerUsername={viewerUsername} />}
       </main>
       <footer className="footer">CHEESSY <span>·</span> REPLAY. REVIEW. IMPROVE.</footer>
     </div>

@@ -1,42 +1,159 @@
+import { createHash } from "node:crypto";
 import type { GameImporter, ImportedGame } from "./types";
+import {
+  ChessComApiGameSchema,
+  ChessComArchiveIndexSchema,
+  ChessComMonthlyArchiveSchema
+} from "./chesscom.schema";
 
-type ChessComGame = {
-  url?: string; uuid?: string; pgn?: string; end_time?: number;
-  white?: { username?: string; result?: string };
-  black?: { username?: string; result?: string };
-  time_control?: string; rules?: string;
-};
-function header(pgn: string, name: string): string {
-  return pgn.match(new RegExp(`\\[${name} "([^"]*)"\\]`, "i"))?.[1] ?? "";
+export class ChessComImportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ChessComImportError";
+  }
 }
+
+function pgnHeader(pgn: string, name: string): string {
+  return pgn.match(new RegExp("^\\[" + name + ' "([^"]*)"\\]$', "im"))?.[1] ?? "";
+}
+
+function archiveMonth(url: string): string | null {
+  const match = /\/(\d{4})\/(\d{2})\/?$/.exec(new URL(url).pathname);
+  return match ? match[1] + "/" + match[2] : null;
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function playerUsername(value: unknown): string {
+  if (!value || typeof value !== "object" || !("username" in value)) return "";
+  return optionalString(value.username) ?? "";
+}
+
+function stableGameId(game: { uuid?: string; url?: string; pgn: string }): string {
+  if (game.uuid) return "chesscom-" + game.uuid;
+  const fingerprint = createHash("sha256")
+    .update((game.url ?? "") + "\n" + game.pgn)
+    .digest("hex")
+    .slice(0, 32);
+  return "chesscom-derived-" + fingerprint;
+}
+
+function toImportedGame(value: unknown): ImportedGame | null {
+  const parsed = ChessComApiGameSchema.safeParse(value);
+  if (!parsed.success) return null;
+
+  const game = parsed.data;
+  const pgn = game.pgn?.trim();
+  if (!pgn) return null;
+
+  const url = optionalString(game.url);
+  const uuid = optionalString(game.uuid);
+  const white = playerUsername(game.white) || pgnHeader(pgn, "White");
+  const black = playerUsername(game.black) || pgnHeader(pgn, "Black");
+  const pgnDate = pgnHeader(pgn, "Date");
+  const hasCompletePgnDate = /^\d{4}\.\d{2}\.\d{2}$/.test(pgnDate)
+    && !pgnDate.split(".").some(part => part === "00" || part === "??");
+  const endTime = typeof game.end_time === "number"
+    && Number.isInteger(game.end_time)
+    && game.end_time >= 0
+    ? game.end_time
+    : undefined;
+  const date = hasCompletePgnDate
+    ? pgnDate
+    : endTime
+      ? new Date(endTime * 1000).toISOString().slice(0, 10).replaceAll("-", ".")
+      : "";
+  const timeControl = optionalString(game.time_control);
+
+  return {
+    id: stableGameId({ uuid, url, pgn }),
+    source: "chesscom",
+    date,
+    white,
+    black,
+    result: pgnHeader(pgn, "Result") || "*",
+    eco: pgnHeader(pgn, "ECO"),
+    opening: pgnHeader(pgn, "Opening"),
+    timeControl: pgnHeader(pgn, "TimeControl") || timeControl || "",
+    pgn
+  };
+}
+
 export const chessComImporter: GameImporter = {
   source: "chesscom",
   async fetchGames(username, since) {
-    const indexUrl = `https://api.chess.com/pub/player/${encodeURIComponent(username.toLowerCase())}/games/archives`;
-    const indexResponse = await fetch(indexUrl, { headers: { "User-Agent": "CHEESSY personal chess library" } });
-    if (!indexResponse.ok) throw new Error(`Chess.com archive index failed: ${indexResponse.status}`);
-    const index = await indexResponse.json() as { archives: string[] };
-    const minMonth = since ? `${since.getUTCFullYear()}/${String(since.getUTCMonth()+1).padStart(2,"0")}` : "";
-    const archives = index.archives.filter(url => !minMonth || url.slice(-7).replace("/", "/") >= minMonth);
-    const out: ImportedGame[] = [];
-    for (const url of archives) {
-      const response = await fetch(url, { headers: { "User-Agent": "CHEESSY personal chess library" } });
-      if (!response.ok) continue;
-      const body = await response.json() as { games?: ChessComGame[] };
-      for (const g of body.games ?? []) {
-        if (!g.pgn || !g.uuid) continue;
-        const pgn = g.pgn;
-        const white = g.white?.username ?? header(pgn, "White");
-        const black = g.black?.username ?? header(pgn, "Black");
-        const date = header(pgn, "Date") || (g.end_time ? new Date(g.end_time*1000).toISOString().slice(0,10).replaceAll("-",".") : "");
-        out.push({
-          id: `chesscom-${g.uuid}`, source: "chesscom", date,
-          white, black, result: header(pgn,"Result") || "*",
-          eco: header(pgn,"ECO"), opening: header(pgn,"Opening"),
-          timeControl: header(pgn,"TimeControl") || g.time_control || "", pgn
-        });
-      }
+    const indexUrl = "https://api.chess.com/pub/player/"
+      + encodeURIComponent(username.toLowerCase()) + "/games/archives";
+    const indexResponse = await fetch(indexUrl, {
+      headers: { "User-Agent": "CHEESSY personal chess library" }
+    });
+    if (!indexResponse.ok) {
+      throw new ChessComImportError("Chess.com archive index request failed (" + indexResponse.status + ").");
     }
-    return out;
+
+    let indexPayload: unknown;
+    try {
+      indexPayload = await indexResponse.json();
+    } catch {
+      throw new ChessComImportError("Chess.com returned invalid JSON for the archive index.");
+    }
+    const index = ChessComArchiveIndexSchema.safeParse(indexPayload);
+    if (!index.success) {
+      throw new ChessComImportError("Chess.com returned an invalid archive index.");
+    }
+
+    const minMonth = since
+      ? since.getUTCFullYear() + "/" + String(since.getUTCMonth() + 1).padStart(2, "0")
+      : null;
+    const archives = index.data.archives.filter(url => {
+      const month = archiveMonth(url);
+      return month !== null && (!minMonth || month >= minMonth);
+    });
+
+    const imported: ImportedGame[] = [];
+    for (const url of archives) {
+      const response = await fetch(url, {
+        headers: { "User-Agent": "CHEESSY personal chess library" }
+      });
+      if (!response.ok) {
+        console.warn(JSON.stringify({
+          level: "warn",
+          operation: "chesscom.archive",
+          status: response.status,
+          archiveMonth: archiveMonth(url)
+        }));
+        continue;
+      }
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new ChessComImportError("Chess.com returned invalid JSON for a monthly archive.");
+      }
+      const archive = ChessComMonthlyArchiveSchema.safeParse(payload);
+      if (!archive.success) {
+        throw new ChessComImportError("Chess.com returned an invalid monthly archive.");
+      }
+
+      archive.data.games.forEach((candidate, indexInArchive) => {
+        const game = toImportedGame(candidate);
+        if (!game) {
+          console.warn(JSON.stringify({
+            level: "warn",
+            operation: "chesscom.game.skip",
+            reason: "invalid_or_missing_pgn",
+            archiveMonth: archiveMonth(url),
+            gameIndex: indexInArchive
+          }));
+          return;
+        }
+        imported.push(game);
+      });
+    }
+
+    return imported;
   }
 };
