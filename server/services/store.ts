@@ -1,7 +1,7 @@
 import { get, put } from "@vercel/blob";
 import { z } from "zod";
-import { GameSchema } from "../../src/schemas/game";
-import type { Game } from "../../src/types";
+import { GameSchema } from "../../src/schemas/game.js";
+import type { Game } from "../../src/types.js";
 
 const GAMES_PATH = "games.json";
 const StoredGamesSchema = z.array(GameSchema);
