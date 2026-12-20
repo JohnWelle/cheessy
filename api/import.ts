@@ -19,9 +19,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const secret = process.env.IMPORT_SECRET;
-  if (!secret || req.headers.authorization !== "Bearer " + secret) {
-    console.warn(JSON.stringify({ level: "warn", operation: "games.import.reject", requestId: id, reason: secret ? "unauthorized" : "missing_secret" }));
-    return res.status(401).json({ error: "Unauthorized or import secret is not configured.", requestId: id });
+  if (!secret) {
+    console.warn(JSON.stringify({ level: "warn", operation: "games.import.reject", requestId: id, reason: "missing_secret" }));
+    return res.status(503).json({ error: "IMPORT_SECRET is not configured for this deployment.", code: "IMPORT_SECRET_MISSING", requestId: id });
+  }
+  if (req.headers.authorization !== "Bearer " + secret) {
+    console.warn(JSON.stringify({ level: "warn", operation: "games.import.reject", requestId: id, reason: "unauthorized" }));
+    return res.status(401).json({ error: "The submitted import secret did not match.", code: "IMPORT_SECRET_MISMATCH", requestId: id });
   }
 
   const username = process.env.CHESSCOM_USERNAME;
