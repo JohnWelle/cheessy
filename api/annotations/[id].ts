@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getAnnotations, putAnnotations } from "../../server/services/store";
+import { getAnnotations, putAnnotations } from "../../server/services/store.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const id = String(req.query.id);
