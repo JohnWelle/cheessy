@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { chessComImporter } from "../server/importers/chesscom";
 import { normalizeImportedGame } from "../server/transformers/game";
@@ -6,7 +7,7 @@ import type { Game } from "../src/types";
 
 function requestId(req: VercelRequest): string {
   const supplied = req.headers["x-request-id"];
-  return typeof supplied === "string" && /^[a-zA-Z0-9-]{8,80}$/.test(supplied) ? supplied : crypto.randomUUID();
+  return typeof supplied === "string" && /^[a-zA-Z0-9-]{8,80}$/.test(supplied) ? supplied : randomUUID();
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

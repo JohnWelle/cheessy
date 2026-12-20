@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { listGames } from "../server/services/store";
 
 function requestId(req: VercelRequest): string {
   const supplied = req.headers["x-request-id"];
-  return typeof supplied === "string" && /^[a-zA-Z0-9-]{8,80}$/.test(supplied) ? supplied : crypto.randomUUID();
+  return typeof supplied === "string" && /^[a-zA-Z0-9-]{8,80}$/.test(supplied) ? supplied : randomUUID();
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
