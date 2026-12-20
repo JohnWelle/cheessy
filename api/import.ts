@@ -23,8 +23,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.warn(JSON.stringify({ level: "warn", operation: "games.import.reject", requestId: id, reason: "missing_secret" }));
     return res.status(503).json({ error: "IMPORT_SECRET is not configured for this deployment.", code: "IMPORT_SECRET_MISSING", requestId: id });
   }
-  if (req.headers.authorization !== "Bearer " + secret) {
-    console.warn(JSON.stringify({ level: "warn", operation: "games.import.reject", requestId: id, reason: "unauthorized" }));
+  const authorization = req.headers.authorization;
+  const submittedSecret = typeof authorization === "string" && authorization.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length)
+    : null;
+  const secretMatches = authorization === "Bearer " + secret;
+
+  if (!secretMatches) {
+    // Temporary diagnostics: never log either complete secret.
+    console.warn(JSON.stringify({
+      level: "warn",
+      operation: "games.import.reject",
+      requestId: id,
+      reason: "unauthorized",
+      configuredSecretLength: secret.length,
+      configuredSecretSuffix: secret.slice(-5),
+      authorizationHeaderPresent: typeof authorization === "string",
+      authorizationHeaderLength: typeof authorization === "string" ? authorization.length : null,
+      submittedSecretLength: submittedSecret?.length ?? null,
+      submittedSecretSuffix: submittedSecret?.slice(-5) ?? null,
+      bearerPrefixPresent: submittedSecret !== null,
+      secretMatches
+    }));
     return res.status(401).json({ error: "The submitted import secret did not match.", code: "IMPORT_SECRET_MISMATCH", requestId: id });
   }
 
