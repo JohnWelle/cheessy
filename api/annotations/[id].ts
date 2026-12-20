@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { getAnnotations, putAnnotations } from "../../server/services/store";
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const id = String(req.query.id);
   try {
@@ -10,5 +11,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     res.setHeader("Allow", "GET, PUT");
     return res.status(405).end();
-  } catch (e) { return res.status(503).json({ error: (e as Error).message }); }
+  } catch (error) {
+    console.error(JSON.stringify({ level: "error", operation: "annotations.access", errorType: error instanceof Error ? error.name : "UnknownError" }));
+    return res.status(503).json({ error: "Annotation storage is currently unavailable." });
+  }
 }
