@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { chessComImporter } from "../server/importers/chesscom";
-import { normalizeImportedGame } from "../server/transformers/game";
-import { saveGames } from "../server/services/store";
-import type { Game } from "../src/types";
+import { chessComImporter } from "../server/importers/chesscom.js";
+import { normalizeImportedGame } from "../server/transformers/game.js";
+import { saveGames } from "../server/services/store.js";
+import type { Game } from "../src/types.js";
 
 function requestId(req: VercelRequest): string {
   const supplied = req.headers["x-request-id"];
