@@ -15,7 +15,7 @@ function valueOr(value: string | null | undefined, fallback: string): string {
 
 function normalizeDate(value: string): string {
   const trimmed = value.trim();
-  const pgnDate = /^(\d{4})\\.(\d{2})\\.(\d{2})$/.exec(trimmed);
+  const pgnDate = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(trimmed);
   if (pgnDate && !pgnDate.slice(1).some(part => part === "00" || part === "??")) {
     return `${pgnDate[1]}-${pgnDate[2]}-${pgnDate[3]}`;
   }
