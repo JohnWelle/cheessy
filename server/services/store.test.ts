@@ -33,6 +33,7 @@ function response(body: string) {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   stored = null;
   etag = '"v1"';
 
