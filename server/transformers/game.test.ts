@@ -84,15 +84,11 @@ describe("normalizeImportedGame", () => {
     expect(result).toEqual({ ok: false, reason: "PGN contains no moves." });
   });
 
-  it("rejects records that cannot satisfy the internal game contract", () => {
-    const result = normalizeImportedGame({
-      ...baseGame,
-      white: "",
-      pgn: ['[Date "2026.12.18"]', '[Black "Opponent"]', "", "1. e4 c5 2. Nf3 d6 1-0"].join("\\n")
-    });
+  it("rejects records without a stable ID", () => {
+    const result = normalizeImportedGame({ ...baseGame, id: "" });
     expect(result).toEqual({
       ok: false,
-      reason: "PGN is missing one or both player names."
+      reason: "Game is missing a stable ID."
     });
   });
 });
