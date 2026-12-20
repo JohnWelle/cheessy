@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import type { GameImporter, ImportedGame } from "./types";
+import type { GameImporter, ImportedGame } from "./types.js";
 import {
   ChessComApiGameSchema,
   ChessComArchiveIndexSchema,
   ChessComMonthlyArchiveSchema
-} from "./chesscom.schema";
+} from "./chesscom.schema.js";
 
 export class ChessComImportError extends Error {
   constructor(message: string) {
