@@ -22,6 +22,15 @@ function archiveMonth(url: string): string | null {
   return match ? match[1] + "/" + match[2] : null;
 }
 
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function playerUsername(value: unknown): string {
+  if (!value || typeof value !== "object" || !("username" in value)) return "";
+  return optionalString(value.username) ?? "";
+}
+
 function stableGameId(game: { uuid?: string; url?: string; pgn: string }): string {
   if (game.uuid) return "chesscom-" + game.uuid;
   const fingerprint = createHash("sha256")
@@ -39,19 +48,27 @@ function toImportedGame(value: unknown): ImportedGame | null {
   const pgn = game.pgn?.trim();
   if (!pgn) return null;
 
-  const white = game.white?.username?.trim() || pgnHeader(pgn, "White");
-  const black = game.black?.username?.trim() || pgnHeader(pgn, "Black");
+  const url = optionalString(game.url);
+  const uuid = optionalString(game.uuid);
+  const white = playerUsername(game.white) || pgnHeader(pgn, "White");
+  const black = playerUsername(game.black) || pgnHeader(pgn, "Black");
   const pgnDate = pgnHeader(pgn, "Date");
   const hasCompletePgnDate = /^\d{4}\.\d{2}\.\d{2}$/.test(pgnDate)
     && !pgnDate.split(".").some(part => part === "00" || part === "??");
+  const endTime = typeof game.end_time === "number"
+    && Number.isInteger(game.end_time)
+    && game.end_time >= 0
+    ? game.end_time
+    : undefined;
   const date = hasCompletePgnDate
     ? pgnDate
-    : game.end_time
-      ? new Date(game.end_time * 1000).toISOString().slice(0, 10).replaceAll("-", ".")
+    : endTime
+      ? new Date(endTime * 1000).toISOString().slice(0, 10).replaceAll("-", ".")
       : "";
+  const timeControl = optionalString(game.time_control);
 
   return {
-    id: stableGameId({ uuid: game.uuid, url: game.url, pgn }),
+    id: stableGameId({ uuid, url, pgn }),
     source: "chesscom",
     date,
     white,
@@ -59,7 +76,7 @@ function toImportedGame(value: unknown): ImportedGame | null {
     result: pgnHeader(pgn, "Result") || "*",
     eco: pgnHeader(pgn, "ECO"),
     opening: pgnHeader(pgn, "Opening"),
-    timeControl: pgnHeader(pgn, "TimeControl") || game.time_control || "",
+    timeControl: pgnHeader(pgn, "TimeControl") || timeControl || "",
     pgn
   };
 }
