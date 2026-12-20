@@ -72,7 +72,8 @@ export function normalizeImportedGame(
     ? pgnResult
     : RESULTS.has(imported.result) ? imported.result : "*";
 
-  const date = normalizeDate(valueOr(headers.Date, imported.date));
+  const pgnDate = headers.Date === "????.??.??" ? undefined : headers.Date;
+  const date = normalizeDate(valueOr(pgnDate, imported.date));
   const eco = valueOr(headers.ECO, imported.eco);
   const opening = valueOr(headers.Opening, imported.opening);
   const timeControl = valueOr(headers.TimeControl, imported.timeControl);
