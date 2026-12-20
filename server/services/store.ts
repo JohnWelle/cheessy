@@ -43,7 +43,7 @@ async function readStoredGames(): Promise<{ games: Game[]; etag?: string }> {
   return { games: parsed.data, etag: blob.blob.etag };
 }
 
-/** Returns all canonical games from the private Blob-backed JSON file. */
+/** Returns all canonical games from the public Blob-backed JSON file. */
 export async function listGames(): Promise<Game[]> {
   const { games } = await readStoredGames();
   return games;
