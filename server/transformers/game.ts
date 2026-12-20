@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import { GameSchema } from "../../src/schemas/game";
 import type { Game } from "../../src/types";
 import type { ImportedGame } from "../importers/types";
 
@@ -17,25 +18,16 @@ function normalizeDate(value: string): string {
   const trimmed = value.trim();
   const pgnDate = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(trimmed);
   if (pgnDate && !pgnDate.slice(1).some(part => part === "00" || part === "??")) {
-    return `${pgnDate[1]}-${pgnDate[2]}-${pgnDate[3]}`;
+    return \`\${pgnDate[1]}-\${pgnDate[2]}-\${pgnDate[3]}\`;
   }
-  return trimmed === "????.??.??" ? "" : trimmed;
+  if (trimmed === "????.??.??" || /\?/.test(trimmed)) return "";
+  return trimmed;
 }
 
-/**
- * Converts a validated importer record into the UI's Game model.
- * The importing account is required because Game.myColor is user-relative.
- *
- * This function deliberately does not validate upstream JSON; that belongs
- * at the importer boundary. It does validate the PGN before accepting a game.
- */
-export function normalizeImportedGame(
-  imported: ImportedGame,
-  username: string
-): NormalizeGameResult {
+/** Converts a validated importer record into Cheessy's canonical game model. */
+export function normalizeImportedGame(imported: ImportedGame): NormalizeGameResult {
   if (!imported.id.trim()) return { ok: false, reason: "Game is missing a stable ID." };
   if (!imported.pgn.trim()) return { ok: false, reason: "Game is missing PGN data." };
-  if (!username.trim()) return { ok: false, reason: "Chess.com username is required to determine the player's colour." };
 
   const chess = new Chess();
   try {
@@ -55,18 +47,6 @@ export function normalizeImportedGame(
     return { ok: false, reason: "PGN is missing one or both player names." };
   }
 
-  const account = username.trim().toLocaleLowerCase();
-  const isWhite = white.trim().toLocaleLowerCase() === account;
-  const isBlack = black.trim().toLocaleLowerCase() === account;
-  if (isWhite === isBlack) {
-    return {
-      ok: false,
-      reason: isWhite
-        ? "The importing username matches both players; player colour is ambiguous."
-        : "The importing username does not match either player."
-    };
-  }
-
   const pgnResult = headers.Result;
   const result = pgnResult && RESULTS.has(pgnResult)
     ? pgnResult
@@ -78,20 +58,21 @@ export function normalizeImportedGame(
   const opening = valueOr(headers.Opening, imported.opening);
   const timeControl = valueOr(headers.TimeControl, imported.timeControl);
 
-  return {
-    ok: true,
-    game: {
-      id: imported.id,
-      source: imported.source,
-      date,
-      white,
-      black,
-      result,
-      myColor: isWhite ? "white" : "black",
-      opening,
-      eco,
-      timeControl,
-      pgn: imported.pgn
-    }
-  };
+  const game = GameSchema.safeParse({
+    id: imported.id,
+    source: imported.source,
+    date,
+    white,
+    black,
+    result,
+    opening,
+    eco,
+    timeControl,
+    pgn: imported.pgn
+  });
+  if (!game.success) {
+    return { ok: false, reason: "Imported game does not match the internal game format." };
+  }
+
+  return { ok: true, game: game.data };
 }
