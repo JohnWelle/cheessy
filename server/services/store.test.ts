@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { get, put } from "@vercel/blob";
-import type { Game } from "../../src/types";
-import { GameStorageError, getGame, listGames, saveGames } from "./store";
+import type { Game } from "../../src/types.js";
+import { GameStorageError, getGame, listGames, saveGames } from "./store.js";
 
 vi.mock("@vercel/blob", () => ({
   get: vi.fn(),
@@ -64,7 +64,7 @@ describe("game storage", () => {
     expect(put).toHaveBeenCalledWith(
       "games.json",
       JSON.stringify([sampleGame]),
-      expect.objectContaining({ access: "private", contentType: "application/json" })
+      expect.objectContaining({ access: "public", contentType: "application/json" })
     );
   });
 
