@@ -13,31 +13,46 @@ A personal chess study app for replaying, reviewing and annotating games.
 
 Clone the repository, then from its root:
 
-```sh
-npm install
-npm run dev
-```
+    npm install
+    npm run dev
 
 Open the local URL printed by Vite (normally http://localhost:5173).
 
 To verify a production build:
 
-```sh
-npm run build
-npm run preview
-```
+    npm run build
+    npm run preview
 
-The current development server runs the Vite frontend only; it does not emulate Vercel API routes. The game-storage adapter is not implemented yet, so the app uses its bundled sample games when the game API is unavailable. Importing games and saving annotations are not functional yet. No environment variables are required to run the demo UI.
+The local Vite development server runs the frontend only; it does not emulate Vercel API routes. The UI therefore falls back to bundled sample games when the game API is unavailable. Real imports and persistent storage run in Vercel Functions.
+
+## Vercel configuration
+
+The project uses a private Vercel Blob store connected to the Vercel project. Vercel Functions access it through Vercel OIDC; no Blob token is required when the project connection supplies OIDC credentials.
+
+Configure these environment variables in the Vercel project:
+
+- CHESSCOM_USERNAME: Chess.com username whose public games are imported.
+- IMPORT_SECRET: long random secret required as a Bearer token by POST /api/import.
+
+Redeploy after changing environment variables.
+
+## Game API
+
+Game records are stored as canonical JSON in the private Blob object games.json. The API serves selected game data publicly; the Blob URL and credentials are never exposed.
+
+- GET /api/games: list and filter imported games.
+- GET /api/games/:id: retrieve one game, including its PGN.
+- POST /api/import: fetch, normalize and save Chess.com games. Requires Authorization: Bearer <IMPORT_SECRET>.
+
+A successful import returns fetched, normalized, saved and skipped counts.
+
+Annotation persistence and authentication for annotation routes are not implemented yet.
 
 ## Deployment
 
 Vercel is connected to this GitHub repository:
 
-- `main` is the production branch.
+- main is the production branch.
 - Pull requests and other branches receive Vercel preview deployments.
 
-The GitHub Actions workflow runs the TypeScript/Vite production build for pull requests.
-
-## Current scope
-
-The repository contains the initial React/TypeScript UI, chess replay components, API route scaffolding and a Chess.com importer. Persistent storage and end-to-end import/annotation flows are still to be implemented.
+The GitHub Actions workflow runs the TypeScript/Vite production build and tests for pull requests.
