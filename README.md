@@ -36,7 +36,7 @@ Vercel is connected to this GitHub repository:
 - `main` is the production branch.
 - Pull requests and other branches receive Vercel preview deployments.
 
-The GitHub Actions workflow runs the TypeScript/Vite production build for pull requests and pushes to `main`.
+The GitHub Actions workflow runs the TypeScript/Vite production build for pull requests.
 
 ## Current scope
 
