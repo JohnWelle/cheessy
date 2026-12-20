@@ -47,10 +47,10 @@ describe("normalizeImportedGame", () => {
   it("uses available imported metadata when optional PGN headers are absent", () => {
     const game = {
       ...baseGame,
-      date: "",
-      eco: "",
-      opening: "",
-      timeControl: "",
+      date: "2026.12.18",
+      eco: "D00",
+      opening: "Queen's Pawn Game",
+      timeControl: "600+5",
       pgn: `[White "Bagge6969"]
 [Black "Opponent"]
 
@@ -61,10 +61,10 @@ describe("normalizeImportedGame", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.game).toMatchObject({
-      date: "",
-      eco: "",
-      opening: "",
-      timeControl: "",
+      date: "2026-12-18",
+      eco: "D00",
+      opening: "Queen's Pawn Game",
+      timeControl: "600+5",
       result: "1/2-1/2",
       myColor: "black"
     });
