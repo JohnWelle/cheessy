@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+const ChessComArchiveUrlSchema = z.string().url().refine(value => {
+  const url = new URL(value);
+  return url.protocol === "https:"
+    && url.hostname === "api.chess.com"
+    && /\/games\/\d{4}\/\d{2}\/?$/.test(url.pathname);
+}, "Expected a Chess.com monthly archive URL");
+
 export const ChessComApiGameSchema = z.object({
   // These upstream metadata fields are deliberately loose: malformed optional
   // metadata must not discard an otherwise usable PGN record.
@@ -14,7 +21,7 @@ export const ChessComApiGameSchema = z.object({
 }).passthrough();
 
 export const ChessComArchiveIndexSchema = z.object({
-  archives: z.array(z.string().url())
+  archives: z.array(ChessComArchiveUrlSchema)
 }).passthrough();
 
 export const ChessComMonthlyArchiveSchema = z.object({
