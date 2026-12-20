@@ -43,12 +43,14 @@ export default function App() {
   async function loadGames() {
     const requestId = crypto.randomUUID();
     const started = performance.now();
+    let diagnosticRecorded = false;
     try {
       const response = await fetch("/api/games", { headers: { "x-request-id": requestId } });
       const body = await response.text();
       const durationMs = Math.round(performance.now() - started);
       if (!response.ok) {
         recordDiagnostic({ at: new Date().toISOString(), method: "GET", endpoint: "/api/games", status: response.status, durationMs, requestId, outcome: "HTTP error", detail: safeDetail(body) });
+        diagnosticRecorded = true;
         throw new Error(`Game API returned ${response.status}`);
       }
       let payload: unknown;
@@ -64,8 +66,7 @@ export default function App() {
     } catch (error) {
       setGames(sampleGames);
       setUsingDemoData(true);
-      const alreadyRecorded = diagnostics.some(item => item.requestId === requestId);
-      if (!alreadyRecorded) recordDiagnostic({ at: new Date().toISOString(), method: "GET", endpoint: "/api/games", status: "FETCH/PARSE ERROR", durationMs: Math.round(performance.now() - started), requestId, outcome: "Demo fallback activated", detail: error instanceof Error ? error.message : "Unknown client error" });
+      if (!diagnosticRecorded) recordDiagnostic({ at: new Date().toISOString(), method: "GET", endpoint: "/api/games", status: "FETCH/PARSE ERROR", durationMs: Math.round(performance.now() - started), requestId, outcome: "Demo fallback activated", detail: error instanceof Error ? error.message : "Unknown client error" });
     } finally {
       setLoading(false);
     }
