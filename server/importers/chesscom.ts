@@ -14,21 +14,21 @@ export class ChessComImportError extends Error {
 }
 
 function pgnHeader(pgn: string, name: string): string {
-  return pgn.match(new RegExp(\`^\\\\[\${name} "([^"]*)"\\\\]$\`, "im"))?.[1] ?? "";
+  return pgn.match(new RegExp("^\\[" + name + ' "([^"]*)"\\]$', "im"))?.[1] ?? "";
 }
 
 function archiveMonth(url: string): string | null {
   const match = /\/(\d{4})\/(\d{2})\/?$/.exec(new URL(url).pathname);
-  return match ? \`\${match[1]}/\${match[2]}\` : null;
+  return match ? match[1] + "/" + match[2] : null;
 }
 
 function stableGameId(game: { uuid?: string; url?: string; pgn: string }): string {
-  if (game.uuid) return \`chesscom-\${game.uuid}\`;
+  if (game.uuid) return "chesscom-" + game.uuid;
   const fingerprint = createHash("sha256")
-    .update(\`\${game.url ?? ""}\\n\${game.pgn}\`)
+    .update((game.url ?? "") + "\n" + game.pgn)
     .digest("hex")
     .slice(0, 32);
-  return \`chesscom-derived-\${fingerprint}\`;
+  return "chesscom-derived-" + fingerprint;
 }
 
 function toImportedGame(value: unknown): ImportedGame | null {
@@ -67,12 +67,13 @@ function toImportedGame(value: unknown): ImportedGame | null {
 export const chessComImporter: GameImporter = {
   source: "chesscom",
   async fetchGames(username, since) {
-    const indexUrl = \`https://api.chess.com/pub/player/\${encodeURIComponent(username.toLowerCase())}/games/archives\`;
+    const indexUrl = "https://api.chess.com/pub/player/"
+      + encodeURIComponent(username.toLowerCase()) + "/games/archives";
     const indexResponse = await fetch(indexUrl, {
       headers: { "User-Agent": "CHEESSY personal chess library" }
     });
     if (!indexResponse.ok) {
-      throw new ChessComImportError(\`Chess.com archive index request failed (\${indexResponse.status}).\`);
+      throw new ChessComImportError("Chess.com archive index request failed (" + indexResponse.status + ").");
     }
 
     let indexPayload: unknown;
@@ -87,7 +88,7 @@ export const chessComImporter: GameImporter = {
     }
 
     const minMonth = since
-      ? \`\${since.getUTCFullYear()}/\${String(since.getUTCMonth() + 1).padStart(2, "0")}\`
+      ? since.getUTCFullYear() + "/" + String(since.getUTCMonth() + 1).padStart(2, "0")
       : null;
     const archives = index.data.archives.filter(url => {
       const month = archiveMonth(url);
