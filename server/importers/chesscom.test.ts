@@ -77,6 +77,15 @@ describe("chessComImporter", () => {
       .rejects.toBeInstanceOf(ChessComImportError);
   });
 
+  it("rejects archive URLs outside the documented Chess.com API host", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(jsonResponse({
+      archives: ["https://attacker.example/pub/player/playerone/games/2026/12"]
+    })));
+
+    await expect(chessComImporter.fetchGames("PlayerOne"))
+      .rejects.toThrow("invalid archive index");
+  });
+
   it("skips unusable individual records without discarding valid games", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({
