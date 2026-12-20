@@ -65,7 +65,7 @@ describe("normalizeImportedGame", () => {
       eco: "",
       opening: "",
       timeControl: "",
-      result: "1-0",
+      result: "1/2-1/2",
       myColor: "black"
     });
   });
