@@ -14,10 +14,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         && (!result || g.result === String(result))
         && (!color || myColor === String(color))
         && (!opponent || other.toLowerCase().includes(String(opponent).toLowerCase()))
-        && (!dateFrom || g.date >= String(dateFrom).replaceAll("-","."))
-        && (!dateTo || g.date <= String(dateTo).replaceAll("-","."))
+        && (!dateFrom || g.date >= String(dateFrom).replaceAll("-", "."))
+        && (!dateTo || g.date <= String(dateTo).replaceAll("-", "."))
         && (!q || `${g.white} ${g.black} ${g.opening} ${g.eco}`.toLowerCase().includes(String(q).toLowerCase()));
     });
-    res.status(200).json({ games: filtered, total: filtered.length });
-  } catch (e) { res.status(503).json({ error: (e as Error).message }); }
+    return res.status(200).json({ games: filtered, total: filtered.length });
+  } catch (error) {
+    console.error(JSON.stringify({ level: "error", operation: "games.list", errorType: error instanceof Error ? error.name : "UnknownError" }));
+    return res.status(503).json({ error: "Game storage is currently unavailable." });
+  }
 }

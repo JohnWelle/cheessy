@@ -1,19 +1,19 @@
 import type { ImportedGame } from "../importers/types";
 
-// Storage adapter seam. Replace this in the next pass with a small pg/Neon
-// implementation. The API currently returns a clear setup error if DB is absent.
+// Persistence is intentionally left behind this adapter boundary for the next
+// implementation step. The UI currently falls back to bundled demo games.
 export async function listGames(): Promise<ImportedGame[]> {
-  throw new Error("Database adapter not configured yet. Set DATABASE_URL and wire server/services/postgres.ts.");
+  throw new Error("Game storage is not implemented.");
 }
 export async function getGame(_id: string): Promise<ImportedGame | null> {
-  throw new Error("Database adapter not configured yet.");
+  throw new Error("Game storage is not implemented.");
 }
 export async function saveGames(_games: ImportedGame[]): Promise<number> {
-  throw new Error("Database adapter not configured yet.");
+  throw new Error("Game storage is not implemented.");
 }
 export async function getAnnotations(_gameId: string) {
-  throw new Error("Database adapter not configured yet.");
+  throw new Error("Annotation storage is not implemented.");
 }
 export async function putAnnotations(_gameId: string, _annotations: unknown) {
-  throw new Error("Database adapter not configured yet.");
+  throw new Error("Annotation storage is not implemented.");
 }
