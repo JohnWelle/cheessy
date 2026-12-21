@@ -6,6 +6,22 @@ import Board from "../components/Board";
 import MoveList from "../components/MoveList";
 
 type Note = { id: string; ply: number; fen: string; text: string; createdAt: string };
+type PollRecord = {
+  tickAt: string;
+  elapsedMs: number;
+  requestDurationMs: number;
+  httpStatus: number | null;
+  gameAvailable: boolean;
+  finished?: boolean;
+  moveCount?: number;
+  plyCount?: number;
+  isLiveGame?: boolean;
+  gameStartTime?: number | null;
+  gameEndTime?: number | null;
+  lastMoveTime?: number | null;
+  parserStage?: string;
+  error?: string;
+};
 type Session = {
   id: string;
   type: "live" | "daily";
@@ -16,6 +32,9 @@ type Session = {
   fen: string;
   moveCount: number;
   lastPolledAt: string;
+  startedAt?: string;
+  firstDataAt?: string;
+  pollHistory?: PollRecord[];
   error?: string;
   debugPayload?: string;
   notes: Note[];
@@ -27,9 +46,25 @@ type Snapshot = {
   saved: { newGames: number; updatedGames: number; unchangedGames: number } | null;
   saveStatus: "not_completed" | "saved" | "already_present" | "normalization_failed";
   saveError: string | null;
+  diagnostics?: {
+    observedAt?: string;
+    upstreamStatus?: number;
+    upstreamDurationMs?: number;
+    gameStartTime?: number | null;
+    gameEndTime?: number | null;
+    lastMoveTime?: number | null;
+    isLiveGame?: boolean;
+    isFinished?: boolean;
+    plyCount?: number;
+    moveListLength?: number;
+  };
 };
 
 const STORAGE_KEY = "cheessy.liveSessions.v1";
+function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60).toString().padStart(2, "0")}:${(total % 60).toString().padStart(2, "0")}`;
+}
 function readSessions(): Session[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -57,6 +92,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
+  const [clockNow, setClockNow] = useState(Date.now());
   const active = sessions.find(s => s.id === selectedId) ?? sessions[0] ?? null;
   const replay = useMemo(() => {
     if (!active?.pgn) return null;
@@ -72,18 +108,56 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
   const [ply, setPly] = useState(0);
 
   useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); }, [sessions]);
+  useEffect(() => {
+    if (!active || active.status === "finished") return;
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [active?.id, active?.status]);
 
   async function pollSession(session: Session) {
+    const tickAt = new Date().toISOString();
+    const startedAt = session.startedAt || tickAt;
+    const elapsedMs = Math.max(0, Date.now() - new Date(startedAt).getTime());
+    const recordPoll = (record: Omit<PollRecord, "tickAt" | "elapsedMs">) => {
+      setSessions(previous => previous.map(s => {
+        if (s.id !== session.id) return s;
+        const history = [...(s.pollHistory ?? []), { tickAt, elapsedMs, ...record }].slice(-500);
+        return {
+          ...s,
+          pollHistory: history,
+          firstDataAt: record.gameAvailable ? (s.firstDataAt || tickAt) : s.firstDataAt,
+          lastPolledAt: tickAt
+        };
+      }));
+    };
+    const requestStartedAt = Date.now();
+    let httpStatus: number | null = null;
     try {
       const endpoint = `/api/live/${session.id}?type=${session.type}`;
       const response = await fetch(endpoint, { cache: "no-store" });
+      httpStatus = response.status;
+      const requestDurationMs = Date.now() - requestStartedAt;
       const body = await response.text();
       let payload: unknown;
       try { payload = JSON.parse(body); }
       catch {
         const preview = body.replace(/\\s+/g, " ").slice(0, 180);
         const error = `Observer API returned HTTP ${response.status} with a non-JSON response${preview ? `: ${preview}` : "."}`;
+        recordPoll({ requestDurationMs, httpStatus, gameAvailable: false, error });
         setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error, lastPolledAt: new Date().toISOString() } : s));
+        return;
+      }
+      if (response.status === 404) {
+        const detail = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+          ? payload.error : "Chess.com has not exposed this game yet.";
+        const diagnostics = payload && typeof payload === "object" && "diagnostics" in payload && payload.diagnostics && typeof payload.diagnostics === "object"
+          ? payload.diagnostics as Snapshot["diagnostics"] : undefined;
+        recordPoll({
+          requestDurationMs, httpStatus, gameAvailable: false, error: detail,
+          gameStartTime: diagnostics?.gameStartTime, gameEndTime: diagnostics?.gameEndTime,
+          lastMoveTime: diagnostics?.lastMoveTime, isLiveGame: diagnostics?.isLiveGame
+        });
+        setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: undefined } : s));
         return;
       }
       if (!response.ok || !payload || typeof payload !== "object" || !("pgn" in payload)) {
@@ -96,10 +170,27 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
         const parserError = payload && typeof payload === "object" && "parserError" in payload && typeof payload.parserError === "string"
           ? payload.parserError : undefined;
         const diagnostic = parserError ? `${error} · ${parserError}` : error;
+        const diagnostics = payload && typeof payload === "object" && "diagnostics" in payload && payload.diagnostics && typeof payload.diagnostics === "object"
+          ? payload.diagnostics as Snapshot["diagnostics"] : undefined;
+        recordPoll({
+          requestDurationMs, httpStatus, gameAvailable: false, error: diagnostic,
+          parserStage: payload && typeof payload === "object" && "parserStage" in payload && typeof payload.parserStage === "string" ? payload.parserStage : undefined,
+          gameStartTime: diagnostics?.gameStartTime, gameEndTime: diagnostics?.gameEndTime,
+          lastMoveTime: diagnostics?.lastMoveTime, isLiveGame: diagnostics?.isLiveGame,
+          plyCount: diagnostics?.plyCount
+        });
         setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: diagnostic, debugPayload, lastPolledAt: new Date().toISOString() } : s));
         return;
       }
       const snapshot = payload as Snapshot;
+      recordPoll({
+        requestDurationMs, httpStatus, gameAvailable: true, finished: snapshot.finished,
+        moveCount: snapshot.moveCount, plyCount: snapshot.diagnostics?.plyCount,
+        gameStartTime: snapshot.diagnostics?.gameStartTime,
+        gameEndTime: snapshot.diagnostics?.gameEndTime,
+        lastMoveTime: snapshot.diagnostics?.lastMoveTime,
+        isLiveGame: snapshot.diagnostics?.isLiveGame
+      });
       setSessions(previous => previous.map(s => {
         if (s.id !== session.id) return s;
         // Never let a stale callback response rewind an observed game.
@@ -125,6 +216,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
       }
     } catch (error) {
       const detail = error instanceof Error ? `${error.name}: ${error.message}` : "Unknown transport error";
+      recordPoll({ requestDurationMs: Date.now() - requestStartedAt, httpStatus, gameAvailable: false, error: detail });
       setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: `Could not reach the observer endpoint (${detail}).`, lastPolledAt: new Date().toISOString() } : s));
     }
   }
@@ -154,7 +246,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     if (existing) { setSelectedId(existing.id); setMessage("That game is already in your observer list."); setUrl(""); return; }
     const next: Session = {
       ...parsed, status: "observing", headers: {}, pgn: "", fen: new Chess().fen(),
-      moveCount: 0, lastPolledAt: "", notes: []
+      moveCount: 0, lastPolledAt: "", startedAt: new Date().toISOString(), pollHistory: [], notes: []
     };
     setSessions(previous => [next, ...previous]);
     setSelectedId(next.id);
@@ -221,6 +313,22 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
               <h3>{active.headers.White || "White"} vs {active.headers.Black || "Black"}</h3></div>
             <span>{active.moveCount} plies</span>
           </div>
+          <details className="observer-diagnostics">
+            <summary>Polling diagnostics · {active.pollHistory?.length ?? 0} samples · listening {formatDuration(clockNow - new Date(active.startedAt || active.lastPolledAt || Date.now()).getTime())}</summary>
+            <p>
+              First callback data: {active.firstDataAt ? formatDuration(new Date(active.firstDataAt).getTime() - new Date(active.startedAt || active.firstDataAt).getTime()) : "not received yet"}.
+              Latest poll: {active.pollHistory?.length ? `HTTP ${active.pollHistory.at(-1)?.httpStatus ?? "—"} in ${active.pollHistory.at(-1)?.requestDurationMs ?? 0} ms` : "pending"}.
+            </p>
+            <div className="observer-diagnostic-history">
+              {[...(active.pollHistory ?? [])].reverse().slice(0, 30).map((sample, index) => <div key={sample.tickAt + index}>
+                <span>{new Date(sample.tickAt).toLocaleTimeString()}</span>
+                <span>+{formatDuration(sample.elapsedMs)}</span>
+                <span>{sample.httpStatus ?? "NET"}</span>
+                <span>{sample.gameAvailable ? `${sample.moveCount ?? sample.plyCount ?? "?"} plies` : sample.parserStage ? `${sample.parserStage} failed` : sample.error || "waiting"}</span>
+                <span>{sample.requestDurationMs} ms</span>
+              </div>)}
+            </div>
+          </details>
           {active.error && <div className="observer-error">
             <p>{active.error} · Retrying automatically.</p>
             {active.debugPayload && <details>
