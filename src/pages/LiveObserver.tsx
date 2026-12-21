@@ -1,0 +1,196 @@
+import { useEffect, useMemo, useState } from "react";
+import { Chess } from "chess.js";
+import type { PlayerColor } from "../types";
+import Board from "../components/Board";
+import MoveList from "../components/MoveList";
+
+type Note = { id: string; ply: number; fen: string; text: string; createdAt: string };
+type Session = {
+  id: string;
+  type: "live" | "daily";
+  url: string;
+  status: "observing" | "finished" | "error";
+  headers: Record<string, string>;
+  pgn: string;
+  fen: string;
+  moveCount: number;
+  lastPolledAt: string;
+  error?: string;
+  notes: Note[];
+};
+type Snapshot = {
+  gameId: string; gameType: "live" | "daily"; finished: boolean;
+  plyCount: number; moveCount: number; currentFen: string; pgn: string;
+  headers: Record<string, string>; saved: { newGames: number; updatedGames: number; unchangedGames: number } | null;
+};
+
+const STORAGE_KEY = "cheessy.liveSessions.v1";
+function readSessions(): Session[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    return Array.isArray(value) ? value as Session[] : [];
+  } catch { return []; }
+}
+function parseGameUrl(raw: string): { id: string; type: "live" | "daily"; url: string } | null {
+  try {
+    const url = new URL(raw.trim());
+    if (!/(^|\.)chess\.com$/i.test(url.hostname)) return null;
+    const match = url.pathname.match(/\/(?:game|analysis\/game)\/(live|daily)\/(\d+)/i)
+      ?? url.pathname.match(/\/(live|daily)\/game\/(\d+)/i);
+    if (!match) return null;
+    return { type: match[1].toLowerCase() as "live" | "daily", id: match[2], url: url.toString() };
+  } catch { return null; }
+}
+
+export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: () => void }) {
+  const [sessions, setSessions] = useState<Session[]>(readSessions);
+  const [url, setUrl] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const [noteDraft, setNoteDraft] = useState("");
+  const [polling, setPolling] = useState(false);
+  const active = sessions.find(s => s.id === selectedId) ?? sessions[0] ?? null;
+  const replay = useMemo(() => {
+    if (!active?.pgn) return null;
+    try {
+      const chess = new Chess(); chess.loadPgn(active.pgn);
+      const moves = chess.history({ verbose: true });
+      const positions = [new Chess().fen()];
+      const walk = new Chess();
+      for (const move of moves) { walk.move(move); positions.push(walk.fen()); }
+      return { moves, positions };
+    } catch { return null; }
+  }, [active?.pgn]);
+  const [ply, setPly] = useState(0);
+
+  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); }, [sessions]);
+
+  async function pollSession(session: Session) {
+    try {
+      const response = await fetch(`/api/live/${session.id}?type=${session.type}`, { cache: "no-store" });
+      const payload = await response.json() as Snapshot | { error?: string };
+      if (!response.ok || !("pgn" in payload)) {
+        const error = "error" in payload && payload.error ? payload.error : `HTTP ${response.status}`;
+        setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error, lastPolledAt: new Date().toISOString() } : s));
+        return;
+      }
+      const snapshot = payload as Snapshot;
+      setSessions(previous => previous.map(s => s.id === session.id ? {
+        ...s,
+        status: snapshot.finished ? "finished" : "observing",
+        pgn: snapshot.pgn,
+        fen: snapshot.currentFen,
+        headers: snapshot.headers,
+        moveCount: snapshot.moveCount,
+        lastPolledAt: new Date().toISOString(),
+        error: undefined
+      } : s));
+      if (snapshot.finished) onLibraryUpdated();
+    } catch {
+      setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: "Network error while checking the game.", lastPolledAt: new Date().toISOString() } : s));
+    }
+  }
+
+  useEffect(() => {
+    const observing = sessions.filter(s => s.status !== "finished");
+    if (!observing.length) return;
+    let cancelled = false;
+    const run = async () => {
+      if (cancelled || polling) return;
+      setPolling(true);
+      try { await Promise.all(observing.map(pollSession)); }
+      finally { if (!cancelled) setPolling(false); }
+    };
+    void run();
+    const timer = window.setInterval(() => { void run(); }, 5000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [sessions.map(s => `${s.id}:${s.status}`).join("|")]);
+
+  useEffect(() => { setPly(replay?.moves.length ?? 0); }, [active?.id, replay?.moves.length]);
+
+  function addGame(event: React.FormEvent) {
+    event.preventDefault();
+    const parsed = parseGameUrl(url);
+    if (!parsed) { setMessage("Paste a valid Chess.com live or daily game URL."); return; }
+    const existing = sessions.find(s => s.id === parsed.id);
+    if (existing) { setSelectedId(existing.id); setMessage("That game is already in your observer list."); setUrl(""); return; }
+    const next: Session = {
+      ...parsed, status: "observing", headers: {}, pgn: "", fen: new Chess().fen(),
+      moveCount: 0, lastPolledAt: "", notes: []
+    };
+    setSessions(previous => [next, ...previous]);
+    setSelectedId(next.id);
+    setUrl("");
+    setMessage("Game added. Waiting for the first snapshot…");
+  }
+
+  function saveNote() {
+    if (!active || !noteDraft.trim()) return;
+    const note: Note = {
+      id: crypto.randomUUID(), ply, fen: replay?.positions[Math.min(ply, replay.positions.length - 1)] ?? active.fen,
+      text: noteDraft.trim(), createdAt: new Date().toISOString()
+    };
+    setSessions(previous => previous.map(s => s.id === active.id ? { ...s, notes: [...s.notes, note] } : s));
+    setNoteDraft("");
+    setMessage("Note saved in this browser.");
+  }
+
+  function removeSession(id: string) {
+    setSessions(previous => previous.filter(s => s.id !== id));
+    if (selectedId === id) setSelectedId(null);
+  }
+
+  const orientation: PlayerColor = active?.headers.White ? "white" : "white";
+  return <section className="observer">
+    <div className="section-heading"><div><p className="eyebrow">LIVE STUDY</p><h2>Observer</h2></div><span>{sessions.filter(s => s.status !== "finished").length} active</span></div>
+    <form className="observer-add" onSubmit={addGame}>
+      <input aria-label="Chess.com game URL" value={url} onChange={e => setUrl(e.target.value)} placeholder="Paste Chess.com game URL…" />
+      <button className="primary" type="submit">Observe game</button>
+    </form>
+    {message && <p className="observer-message" role="status">{message}</p>}
+    <div className="observer-layout">
+      <aside className="observer-sessions">
+        <h3>Sessions</h3>
+        {!sessions.length && <p className="muted">Paste a game URL to start observing.</p>}
+        {sessions.map(s => <div key={s.id} className={active?.id === s.id ? "observer-session selected" : "observer-session"}>
+          <button onClick={() => setSelectedId(s.id)}>
+            <strong>{s.headers.White || "White"} vs {s.headers.Black || "Black"}</strong>
+            <small>{s.id} · {s.moveCount} plies · {s.status === "finished" ? "Finished" : s.error ? "Retrying" : "Observing"}</small>
+          </button>
+          <button className="session-remove" aria-label="Remove session" onClick={() => removeSession(s.id)}>×</button>
+        </div>)}
+      </aside>
+      <div className="observer-main">
+        {!active ? <div className="panel"><p className="muted">Add a game URL to see its live position and keep notes as it develops.</p></div> : <>
+          <div className="observer-game-heading">
+            <div><p className="eyebrow">{active.status === "finished" ? "COMPLETED" : "OBSERVING"} · {active.id}</p>
+              <h3>{active.headers.White || "White"} vs {active.headers.Black || "Black"}</h3></div>
+            <span>{active.moveCount} plies</span>
+          </div>
+          {active.error && <p className="observer-error">{active.error} · Retrying automatically.</p>}
+          <div className="observer-board-layout">
+            <div>
+              <Board fen={replay?.positions[Math.min(ply, replay.positions.length - 1)] ?? active.fen} orientation={orientation} />
+              <div className="replay-controls">
+                <button onClick={() => setPly(0)}>↤</button><button onClick={() => setPly(p => Math.max(0, p - 1))}>←</button>
+                <span>{ply} / {replay?.moves.length ?? 0}</span>
+                <button onClick={() => setPly(p => Math.min(replay?.moves.length ?? 0, p + 1))}>→</button>
+                <button onClick={() => setPly(replay?.moves.length ?? 0)}>↦</button>
+              </div>
+            </div>
+            <div className="observer-notes">
+              <h3>Position notes</h3>
+              <MoveList moves={replay?.moves ?? []} active={ply} onSelect={setPly} />
+              <textarea value={noteDraft} onChange={e => setNoteDraft(e.target.value)} placeholder="Observation, idea, question…" rows={4} />
+              <button className="primary" disabled={!noteDraft.trim()} onClick={saveNote}>Save note at ply {ply}</button>
+              <div className="observer-note-list">
+                {active.notes.map(note => <article key={note.id}><small>After {note.ply} plies</small><p>{note.text}</p></article>)}
+              </div>
+              <p className="muted observer-storage-note">Notes are currently stored in this browser only.</p>
+            </div>
+          </div>
+        </>}
+      </div>
+    </div>
+  </section>;
+}

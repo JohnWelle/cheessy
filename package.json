@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@vercel/blob": "^3.0.0",
+    "chess-tcn": "^1.1.1",
     "chess.js": "^1.4.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
