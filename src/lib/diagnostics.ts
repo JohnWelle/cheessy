@@ -44,6 +44,11 @@ async function flush(keepalive = false) {
       keepalive
     });
     if (!response.ok) throw new Error(`Diagnostic upload returned HTTP ${response.status}`);
+    const result = await response.json() as { rejectedGameIds?: unknown };
+    if (Array.isArray(result.rejectedGameIds) && result.rejectedGameIds.length > 0) {
+      const gameIds = result.rejectedGameIds.filter((id): id is string => typeof id === "string");
+      window.dispatchEvent(new CustomEvent("cheessy:diagnostics-rejected", { detail: { gameIds } }));
+    }
   } catch {
     // Diagnostics must never interfere with the chess UI. Keep failed batches
     // for the next attempt, bounded so an offline tab cannot grow indefinitely.
