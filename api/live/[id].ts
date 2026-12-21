@@ -98,6 +98,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const currentFen = chess.fen();
     const moves = chess.history();
     let saved: { newGames: number; updatedGames: number; unchangedGames: number } | null = null;
+    let saveStatus: "not_completed" | "saved" | "normalization_failed" = "not_completed";
+    let saveError: string | null = null;
 
     if (finished) {
       const result = headers.Result || "*";
@@ -116,6 +118,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const normalized = normalizeImportedGame(imported);
       if (normalized.ok) {
         saved = await saveGamesWithStats([normalized.game]);
+        saveStatus = "saved";
+      } else {
+        saveStatus = "normalization_failed";
+        saveError = normalized.reason;
       }
     }
 
@@ -131,6 +137,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       headers,
       lastMove: moves.at(-1) ?? null,
       saved,
+      saveStatus,
+      saveError,
       source: "chesscom-callback"
     });
   } catch (error) {

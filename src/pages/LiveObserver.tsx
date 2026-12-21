@@ -22,7 +22,10 @@ type Session = {
 type Snapshot = {
   gameId: string; gameType: "live" | "daily"; finished: boolean;
   plyCount: number; moveCount: number; currentFen: string; pgn: string;
-  headers: Record<string, string>; saved: { newGames: number; updatedGames: number; unchangedGames: number } | null;
+  headers: Record<string, string>;
+  saved: { newGames: number; updatedGames: number; unchangedGames: number } | null;
+  saveStatus: "not_completed" | "saved" | "normalization_failed";
+  saveError: string | null;
 };
 
 const STORAGE_KEY = "cheessy.liveSessions.v1";
@@ -90,7 +93,12 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
           error: undefined
         };
       }));
-      if (snapshot.finished) onLibraryUpdated();
+      if (snapshot.finished) {
+        onLibraryUpdated();
+        setMessage(snapshot.saveStatus === "saved"
+          ? "Game completed and saved to the library."
+          : snapshot.saveError || "Game completed, but could not be normalized into the library.");
+      }
     } catch {
       setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: "Network error while checking the game.", lastPolledAt: new Date().toISOString() } : s));
     }
