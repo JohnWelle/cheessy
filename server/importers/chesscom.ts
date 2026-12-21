@@ -36,6 +36,7 @@ function playerUsername(value: unknown): string {
   return optionalString(value.username) ?? "";
 }
 
+
 function sourceGameIdFromUrl(url?: string): string | undefined {
   if (!url) return undefined;
   const segments = new URL(url).pathname.split("/").filter(Boolean);
@@ -43,7 +44,7 @@ function sourceGameIdFromUrl(url?: string): string | undefined {
     part === "game" && (segments[index + 1] === "live" || segments[index + 1] === "daily")
   );
   const id = gameIndex >= 0 ? segments[gameIndex + 2] : undefined;
-  return id && /^\\d+$/.test(id) ? id : undefined;
+  return id && /^\d+$/.test(id) ? id : undefined;
 }
 
 function stableGameId(game: { uuid?: string; url?: string; pgn: string }): string {
@@ -65,9 +66,7 @@ function toImportedGame(value: unknown): ImportedGame | null {
 
   const url = optionalString(game.url);
   const uuid = optionalString(game.uuid);
-  const sourceGameId = url
-    ? new URL(url).pathname.match(/\/(?:game|analysis\/game)\/(?:live|daily)\/(\d+)/i)?.[1]
-    : undefined;
+  const sourceGameId = sourceGameIdFromUrl(url);
   const white = playerUsername(game.white) || pgnHeader(pgn, "White");
   const black = playerUsername(game.black) || pgnHeader(pgn, "Black");
   const pgnDate = pgnHeader(pgn, "Date");
