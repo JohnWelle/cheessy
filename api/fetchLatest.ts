@@ -100,6 +100,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       normalized.push(result.game);
     }
     meta.normalized = normalized.length;
+    if (meta.skipped > 0) {
+      meta.errors.push({ stage: "normalization", code: "GAMES_SKIPPED", message: `${meta.skipped} imported game(s) failed validation and were skipped.` });
+    }
     const range = dateRange(normalized);
     meta.firstGameDate = range.first;
     meta.lastGameDate = range.last;
@@ -131,7 +134,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const errorType = error instanceof Error ? error.name : "UnknownError";
     meta.errors.push({
       stage,
-      code: errorType === "ChessComImportError" ? "CHESSCOM_FETCH_FAILED" : stage === "blob_write" ? "STORAGE_WRITE_FAILED" : "FETCH_LATEST_FAILED",
+      code: stage === "storage_read" ? "STORAGE_READ_FAILED" : stage === "chesscom_fetch" ? "CHESSCOM_FETCH_FAILED" : stage === "blob_write" ? "STORAGE_WRITE_FAILED" : "FETCH_LATEST_FAILED",
       message: stage === "chesscom_fetch" ? "Chess.com games could not be fetched." : stage === "blob_write" ? "Imported games could not be saved." : "The latest-games operation failed."
     });
     console.error(JSON.stringify({
