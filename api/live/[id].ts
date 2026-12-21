@@ -135,8 +135,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const moveText = tcnToPgn(moveList);
         // TCN converters may emit zeroes for castling, while PGN SAN requires letter O.
         const normalizedMoveText = moveText
-          .replace(/\\b0-0-0\\b/gi, "O-O-O")
-          .replace(/\\b0-0\\b/gi, "O-O");
+          .replace(/\b0-0-0\b/gi, "O-O-O")
+          .replace(/\b0-0\b/gi, "O-O");
         pgn = makePgn(headers, normalizedMoveText, headers.Result || "*");
         parserStage = "pgn_parse";
         chess.loadPgn(pgn);
