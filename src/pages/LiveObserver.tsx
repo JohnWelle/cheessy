@@ -40,12 +40,12 @@ function parseGameUrl(raw: string): { id: string; type: "live" | "daily"; url: s
   try {
     const url = new URL(raw.trim());
     if (!/(^|\.)chess\.com$/i.test(url.hostname)) return null;
-    const match = url.pathname.match(/\\/(?:game|analysis\\/game)\\/(live|daily)\\/(\\d+)/i)
-      ?? url.pathname.match(/\\/(live|daily)\\/game\\/(\\d+)/i);
+    const match = url.pathname.match(/\/(?:game|analysis\/game)\/(live|daily)\/(\d+)/i)
+      ?? url.pathname.match(/\/(live|daily)\/game\/(\d+)/i);
     if (match) return { type: match[1].toLowerCase() as "live" | "daily", id: match[2], url: url.toString() };
 
     // Chess.com also shares completed games as /game/{id}.
-    const completedMatch = url.pathname.match(/^\\/game\\/(\\d+)\\/?$/i);
+    const completedMatch = url.pathname.match(/^\/game\/(\d+)\/?$/i);
     if (completedMatch) return { type: "live", id: completedMatch[1], url: url.toString() };
     return null;
   } catch { return null; }
