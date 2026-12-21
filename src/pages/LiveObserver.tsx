@@ -48,7 +48,6 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
-  const [polling, setPolling] = useState(false);
   const active = sessions.find(s => s.id === selectedId) ?? sessions[0] ?? null;
   const replay = useMemo(() => {
     if (!active?.pgn) return null;
@@ -75,16 +74,21 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
         return;
       }
       const snapshot = payload as Snapshot;
-      setSessions(previous => previous.map(s => s.id === session.id ? {
-        ...s,
-        status: snapshot.finished ? "finished" : "observing",
-        pgn: snapshot.pgn,
-        fen: snapshot.currentFen,
-        headers: snapshot.headers,
-        moveCount: snapshot.moveCount,
-        lastPolledAt: new Date().toISOString(),
-        error: undefined
-      } : s));
+      setSessions(previous => previous.map(s => {
+        if (s.id !== session.id) return s;
+        // Never let a stale callback response rewind an observed game.
+        if (snapshot.moveCount < s.moveCount) return { ...s, lastPolledAt: new Date().toISOString(), error: undefined };
+        return {
+          ...s,
+          status: snapshot.finished ? "finished" : "observing",
+          pgn: snapshot.pgn,
+          fen: snapshot.currentFen,
+          headers: snapshot.headers,
+          moveCount: snapshot.moveCount,
+          lastPolledAt: new Date().toISOString(),
+          error: undefined
+        };
+      }));
       if (snapshot.finished) onLibraryUpdated();
     } catch {
       setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: "Network error while checking the game.", lastPolledAt: new Date().toISOString() } : s));
@@ -95,11 +99,12 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     const observing = sessions.filter(s => s.status !== "finished");
     if (!observing.length) return;
     let cancelled = false;
+    let inFlight = false;
     const run = async () => {
-      if (cancelled || polling) return;
-      setPolling(true);
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try { await Promise.all(observing.map(pollSession)); }
-      finally { if (!cancelled) setPolling(false); }
+      finally { inFlight = false; }
     };
     void run();
     const timer = window.setInterval(() => { void run(); }, 5000);
