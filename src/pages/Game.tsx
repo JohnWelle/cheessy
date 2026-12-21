@@ -82,8 +82,7 @@ export default function GamePage({ game, viewerUsername, onBack }: { game: Game;
   return <div>
     <button className="back-link" onClick={onBack}>← All games</button>
     <div className="marquee-text"><span>*** WELCOME TO THE CHEESSY SUPER-ANALYSIS ZONE *** BEST VIEWED IN NETSCAPE NAVIGATOR ***</span></div>
-    <pre className="ascii-banner" aria-label="ASCII chess knight">
-{String.raw`      ,.
+    <pre className="ascii-banner" aria-label="ASCII chess knight">{\`      ,.
      /\\
     /  \\
    |    |
@@ -93,8 +92,7 @@ export default function GamePage({ game, viewerUsername, onBack }: { game: Game;
  /________\\
     /  \\
    /____\\
-  CHEESSY 1994`}
-    </pre>
+  CHEESSY 1994\`}</pre>
     <div className="section-heading"><div><p className="eyebrow">{game.date} · {game.eco}</p><h2>{game.white} vs {game.black}</h2></div><strong>{game.result}</strong></div>
     <div className="replay-layout">
       <div>
