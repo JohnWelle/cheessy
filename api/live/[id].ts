@@ -50,14 +50,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!/^\d{6,20}$/.test(id)) return res.status(400).json({ error: "A valid Chess.com game URL is required." });
 
   const requestId = crypto.randomUUID();
+  const requestStartedAt = Date.now();
+  const observedAt = () => new Date().toISOString();
   try {
     const upstream = await fetch(`https://www.chess.com/callback/${type}/game/${id}`, {
       headers: { Accept: "application/json", "User-Agent": "Cheessy/0.1.0" },
       signal: AbortSignal.timeout(10000)
     });
+    const upstreamDurationMs = Date.now() - requestStartedAt;
     if (!upstream.ok) {
       return res.status(upstream.status === 404 ? 404 : 502).json({
-        error: upstream.status === 404 ? "Chess.com game was not found or is unavailable." : "Chess.com could not provide this game right now.",
+        error: upstream.status === 404 ? "Chess.com game was not found or is unavailable yet." : "Chess.com could not provide this game right now.",
+        diagnostics: { observedAt: observedAt(), upstreamStatus: upstream.status, upstreamDurationMs },
         requestId
       });
     }
@@ -118,6 +122,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let chess: Chess;
     let pgn: string;
+    let parserStage: "tcn_decode" | "pgn_parse" = "tcn_decode";
     try {
       chess = new Chess();
       if (upstreamPgn) {
@@ -128,6 +133,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Some callback responses expose only the compact TCN move list.
         const moveText = tcnToPgn(moveList);
         pgn = makePgn(headers, moveText, headers.Result || "*");
+        parserStage = "pgn_parse";
         chess.loadPgn(pgn);
       }
     } catch (error) {
@@ -136,6 +142,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(422).json({
         error: "The current move list could not be reconstructed as a legal standard chess game.",
         parserError: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        parserStage,
+        diagnostics: {
+          observedAt: observedAt(),
+          upstreamStatus: upstream.status,
+          upstreamDurationMs,
+          gameStartTime: numberValue(game.startTime),
+          gameEndTime: numberValue(game.endTime),
+          lastMoveTime: numberValue(game.lastMoveTime) ?? numberValue(game.lastMoveTimestamp),
+          isLiveGame: game.isLiveGame === true,
+          isFinished: finished,
+          plyCount: numberValue(game.plyCount),
+          moveListLength: moveList.length
+        },
         debugPayload: serialized.slice(0, maxDebugLength),
         debugPayloadTruncated: serialized.length > maxDebugLength,
         requestId
@@ -187,6 +206,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       saved,
       saveStatus,
       saveError,
+      diagnostics: {
+        observedAt: observedAt(),
+        upstreamStatus: upstream.status,
+        upstreamDurationMs,
+        gameStartTime: numberValue(game.startTime),
+        gameEndTime: numberValue(game.endTime),
+        lastMoveTime: numberValue(game.lastMoveTime) ?? numberValue(game.lastMoveTimestamp),
+        isLiveGame: game.isLiveGame === true,
+        isFinished: finished,
+        plyCount: numberValue(game.plyCount),
+        moveListLength: moveList.length
+      },
       source: "chesscom-callback"
     });
   } catch (error) {
