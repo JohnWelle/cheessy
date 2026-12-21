@@ -36,6 +36,16 @@ function playerUsername(value: unknown): string {
   return optionalString(value.username) ?? "";
 }
 
+function sourceGameIdFromUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  const segments = new URL(url).pathname.split("/").filter(Boolean);
+  const gameIndex = segments.findIndex((part, index) =>
+    part === "game" && (segments[index + 1] === "live" || segments[index + 1] === "daily")
+  );
+  const id = gameIndex >= 0 ? segments[gameIndex + 2] : undefined;
+  return id && /^\\d+$/.test(id) ? id : undefined;
+}
+
 function stableGameId(game: { uuid?: string; url?: string; pgn: string }): string {
   if (game.uuid) return "chesscom-" + game.uuid;
   const fingerprint = createHash("sha256")
