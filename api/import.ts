@@ -4,6 +4,7 @@ import { chessComImporter } from "../server/importers/chesscom.js";
 import { normalizeImportedGame } from "../server/transformers/game.js";
 import { saveGames } from "../server/services/store.js";
 import type { Game } from "../src/types.js";
+import { getEnvironmentDiagnostics } from "../server/services/envDiagnostics.js";
 
 function requestId(req: VercelRequest): string {
   const supplied = req.headers["x-request-id"];
@@ -53,6 +54,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   let stage = "chesscom_fetch";
   try {
+    console.info(JSON.stringify({
+      level: "info",
+      operation: "games.import.environment",
+      requestId: id,
+      environment: getEnvironmentDiagnostics()
+    }));
     const imported = await chessComImporter.fetchGames(username);
     const games: Game[] = [];
     let skipped = 0;

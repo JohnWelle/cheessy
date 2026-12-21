@@ -40,6 +40,43 @@ export default function App() {
     setDiagnostics(previous => [entry, ...previous].slice(0, 30));
   }
 
+  async function inspectServerEnvironment() {
+    if (!importSecret.trim()) return;
+    const requestId = crypto.randomUUID();
+    const started = performance.now();
+    try {
+      const response = await fetch("/api/diagnostics/env", {
+        headers: { Authorization: `Bearer ${importSecret}`, "x-request-id": requestId }
+      });
+      const body = await response.text();
+      let detail = body;
+      try { detail = JSON.stringify(JSON.parse(body), null, 2); } catch { /* retain response text */ }
+      recordDiagnostic({
+        at: new Date().toISOString(),
+        method: "GET",
+        endpoint: "/api/diagnostics/env",
+        status: response.status,
+        durationMs: Math.round(performance.now() - started),
+        requestId,
+        outcome: response.ok ? "Server environment inspected" : "Environment inspection failed",
+        detail: safeDetail(detail)
+      });
+      setImportMessage(response.ok ? "Server environment details added to diagnostics." : `Environment inspection failed (HTTP ${response.status}).`);
+    } catch (error) {
+      recordDiagnostic({
+        at: new Date().toISOString(),
+        method: "GET",
+        endpoint: "/api/diagnostics/env",
+        status: "NETWORK ERROR",
+        durationMs: Math.round(performance.now() - started),
+        requestId,
+        outcome: "Environment inspection failed",
+        detail: error instanceof Error ? error.message : "Unknown client error"
+      });
+      setImportMessage("Environment inspection failed. See diagnostics below.");
+    }
+  }
+
   async function loadGames() {
     const requestId = crypto.randomUUID();
     const started = performance.now();
@@ -144,7 +181,7 @@ export default function App() {
               <button className="primary" disabled={!importSecret.trim() || importing} onClick={() => void runImport()}>{importing ? "Importing…" : "Run import"}</button>
             </div>
             {importMessage && <p className="debug-help" role="status">{importMessage}</p>}
-            <div className="debug-actions"><button onClick={() => void loadGames()}>Retry game API</button><button onClick={() => void copyDiagnostics()}>Copy report</button><button onClick={() => setDiagnostics([])}>Clear</button></div>
+            <div className="debug-actions"><button disabled={!importSecret.trim()} onClick={() => void inspectServerEnvironment()}>Inspect server env</button><button onClick={() => void loadGames()}>Retry game API</button><button onClick={() => void copyDiagnostics()}>Copy report</button><button onClick={() => setDiagnostics([])}>Clear</button></div>
             <textarea className="debug-report" readOnly rows={Math.min(14, Math.max(5, diagnostics.length * 3 + 4))} value={diagnosticReport} />
           </>}
         </section>
