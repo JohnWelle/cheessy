@@ -44,8 +44,10 @@ async function flush(keepalive = false) {
       keepalive
     });
     if (!response.ok) throw new Error(`Diagnostic upload returned HTTP ${response.status}`);
-    const result = await response.json() as { rejectedGameIds?: unknown };
-    if (Array.isArray(result.rejectedGameIds) && result.rejectedGameIds.length > 0) {
+    // A malformed success body must not cause an already-written batch to be retried.
+    let result: { rejectedGameIds?: unknown } | undefined;
+    try { result = await response.json() as { rejectedGameIds?: unknown }; } catch { /* ignore */ }
+    if (Array.isArray(result?.rejectedGameIds) && result.rejectedGameIds.length > 0) {
       const gameIds = result.rejectedGameIds.filter((id): id is string => typeof id === "string");
       window.dispatchEvent(new CustomEvent("cheessy:diagnostics-rejected", { detail: { gameIds } }));
     }
