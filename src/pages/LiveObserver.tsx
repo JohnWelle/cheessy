@@ -40,10 +40,14 @@ function parseGameUrl(raw: string): { id: string; type: "live" | "daily"; url: s
   try {
     const url = new URL(raw.trim());
     if (!/(^|\.)chess\.com$/i.test(url.hostname)) return null;
-    const match = url.pathname.match(/\/(?:game|analysis\/game)\/(live|daily)\/(\d+)/i)
-      ?? url.pathname.match(/\/(live|daily)\/game\/(\d+)/i);
-    if (!match) return null;
-    return { type: match[1].toLowerCase() as "live" | "daily", id: match[2], url: url.toString() };
+    const match = url.pathname.match(/\\/(?:game|analysis\\/game)\\/(live|daily)\\/(\\d+)/i)
+      ?? url.pathname.match(/\\/(live|daily)\\/game\\/(\\d+)/i);
+    if (match) return { type: match[1].toLowerCase() as "live" | "daily", id: match[2], url: url.toString() };
+
+    // Chess.com also shares completed games as /game/{id}.
+    const completedMatch = url.pathname.match(/^\\/game\\/(\\d+)\\/?$/i);
+    if (completedMatch) return { type: "live", id: completedMatch[1], url: url.toString() };
+    return null;
   } catch { return null; }
 }
 
@@ -143,10 +147,9 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
 
   useEffect(() => { setPly(replay?.moves.length ?? 0); }, [active?.id, replay?.moves.length]);
 
-  function addGame(event: FormEvent) {
-    event.preventDefault();
-    const parsed = parseGameUrl(url);
-    if (!parsed) { setMessage("Paste a valid Chess.com live or daily game URL."); return; }
+  function addGameFromUrl(raw: string) {
+    const parsed = parseGameUrl(raw);
+    if (!parsed) { setMessage("Paste a valid Chess.com game URL."); return; }
     const existing = sessions.find(s => s.id === parsed.id);
     if (existing) { setSelectedId(existing.id); setMessage("That game is already in your observer list."); setUrl(""); return; }
     const next: Session = {
@@ -157,6 +160,21 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     setSelectedId(next.id);
     setUrl("");
     setMessage("Game added. Waiting for the first snapshot…");
+  }
+
+  function addGame(event: FormEvent) {
+    event.preventDefault();
+    addGameFromUrl(url);
+  }
+
+  async function pasteAndObserve() {
+    try {
+      const clipboardText = await navigator.clipboard.readText();
+      setUrl(clipboardText);
+      addGameFromUrl(clipboardText);
+    } catch {
+      setMessage("Clipboard access unavailable. Paste the Chess.com URL into the field instead.");
+    }
   }
 
   function saveNote() {
@@ -180,6 +198,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     <div className="section-heading"><div><p className="eyebrow">LIVE STUDY</p><h2>Observer</h2></div><span>{sessions.filter(s => s.status !== "finished").length} active</span></div>
     <form className="observer-add" onSubmit={addGame}>
       <input aria-label="Chess.com game URL" value={url} onChange={e => setUrl(e.target.value)} placeholder="Paste Chess.com game URL…" />
+      <button type="button" onClick={pasteAndObserve}>Paste &amp; observe</button>
       <button className="primary" type="submit">Observe game</button>
     </form>
     {message && <p className="observer-message" role="status">{message}</p>}
