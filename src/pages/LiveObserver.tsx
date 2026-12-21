@@ -17,6 +17,7 @@ type Session = {
   moveCount: number;
   lastPolledAt: string;
   error?: string;
+  debugPayload?: string;
   notes: Note[];
 };
 type Snapshot = {
@@ -85,7 +86,13 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
         const detail = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
           ? payload.error : `HTTP ${response.status}`;
         const error = response.ok ? detail : `Observer API HTTP ${response.status}: ${detail}`;
-        setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error, lastPolledAt: new Date().toISOString() } : s));
+        const debugPayload = payload && typeof payload === "object" && "debugPayload" in payload && typeof payload.debugPayload === "string"
+          ? payload.debugPayload + (("debugPayloadTruncated" in payload && payload.debugPayloadTruncated === true) ? "\n\n[Payload truncated at 20,000 characters]" : "")
+          : undefined;
+        const parserError = payload && typeof payload === "object" && "parserError" in payload && typeof payload.parserError === "string"
+          ? payload.parserError : undefined;
+        const diagnostic = parserError ? `${error} · ${parserError}` : error;
+        setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: diagnostic, debugPayload, lastPolledAt: new Date().toISOString() } : s));
         return;
       }
       const snapshot = payload as Snapshot;
@@ -193,7 +200,13 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
               <h3>{active.headers.White || "White"} vs {active.headers.Black || "Black"}</h3></div>
             <span>{active.moveCount} plies</span>
           </div>
-          {active.error && <p className="observer-error">{active.error} · Retrying automatically.</p>}
+          {active.error && <div className="observer-error">
+            <p>{active.error} · Retrying automatically.</p>
+            {active.debugPayload && <details>
+              <summary>Raw Chess.com callback payload</summary>
+              <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 420, overflow: "auto", fontSize: 12 }}>{active.debugPayload}</pre>
+            </details>}
+          </div>}
           <div className="observer-board-layout">
             <div>
               <Board fen={replay?.positions[Math.min(ply, replay.positions.length - 1)] ?? active.fen} orientation={orientation} />

@@ -88,8 +88,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         pgn = makePgn(headers, moveText, headers.Result || "*");
         chess.loadPgn(pgn);
       }
-    } catch {
-      return res.status(422).json({ error: "The current move list could not be reconstructed as a legal standard chess game.", requestId });
+    } catch (error) {
+      const serialized = JSON.stringify(payload, null, 2);
+      const maxDebugLength = 20000;
+      return res.status(422).json({
+        error: "The current move list could not be reconstructed as a legal standard chess game.",
+        parserError: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        debugPayload: serialized.slice(0, maxDebugLength),
+        debugPayloadTruncated: serialized.length > maxDebugLength,
+        requestId
+      });
     }
 
     const finished = game.isFinished === true || (numberValue(game.endTime) !== null && numberValue(game.endTime)! > 0);
