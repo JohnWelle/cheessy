@@ -25,14 +25,30 @@ function getClientKey(req: VercelRequest): string {
   return (Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0])?.trim() || "unknown";
 }
 
+const APP_FIELDS = new Set(["method", "endpoint", "status", "durationMs", "requestId", "outcome", "detail"]);
+const OBSERVER_FIELDS = new Set([
+  "gameType", "elapsedMs", "requestDurationMs", "upstreamDurationMs", "upstreamStatus",
+  "serverObservedAt", "moveListLength", "httpStatus", "gameAvailable", "finished",
+  "moveCount", "plyCount", "isLiveGame", "gameStartTime", "gameEndTime",
+  "lastMoveTime", "parserStage", "error"
+]);
+
 function isDiagnosticEvent(value: unknown): value is DiagnosticEvent {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const event = value as Record<string, unknown>;
-  return (event.source === "app" || event.source === "observer")
+  if (!((event.source === "app" || event.source === "observer")
     && typeof event.at === "string" && Number.isFinite(Date.parse(event.at))
     && typeof event.buildId === "string" && event.buildId.length <= 128
-    && (event.sessionId === undefined || (typeof event.sessionId === "string" && /^\d{1,20}$/.test(event.sessionId)))
-    && !!event.data && typeof event.data === "object" && !Array.isArray(event.data);
+    && (event.sessionId === undefined || (typeof event.sessionId === "string" && /^\\d{1,20}$/.test(event.sessionId)))
+    && !!event.data && typeof event.data === "object" && !Array.isArray(event.data))) return false;
+
+  const allowed = event.source === "app" ? APP_FIELDS : OBSERVER_FIELDS;
+  return Object.entries(event.data as Record<string, unknown>).every(([key, item]) =>
+    allowed.has(key) && (
+      item === null || typeof item === "number" || typeof item === "boolean"
+      || (typeof item === "string" && item.length <= 1200)
+    )
+  );
 }
 
 function rateLimited(key: string): boolean {
@@ -74,7 +90,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const token = process.env.DOODLES_GITHUB_TOKEN;
   if (!token) return res.status(503).json({ error: "Diagnostic storage is not configured." });
 
-  const body = req.body && typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+  let body: unknown;
+  try { body = req.body && typeof req.body === "string" ? JSON.parse(req.body) : req.body; }
+  catch { return res.status(400).json({ error: "Request body must be valid JSON." }); }
   if (!body || typeof body !== "object" || !Array.isArray((body as { events?: unknown }).events)) {
     return res.status(400).json({ error: "Expected an events array." });
   }
@@ -87,13 +105,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (Buffer.byteLength(serialized, "utf8") > MAX_REQUEST_BYTES) {
     return res.status(413).json({ error: "Diagnostic batch is too large." });
   }
-  // These logs are for operational metadata only, never game or parser payloads.
-  if (events.some(event => Object.keys(event.data).some(key =>
-    /^(pgn|fen|rawCallbackPayload|debugPayload|headers|notes)$/i.test(key)
-  ))) {
-    return res.status(400).json({ error: "Diagnostic batches must not contain game content." });
-  }
-
   const date = new Date().toISOString().slice(0, 10);
   const path = `logs/${date}.jsonl`;
   const apiPath = `${path}?ref=${BRANCH}`;
