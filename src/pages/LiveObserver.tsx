@@ -70,10 +70,21 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
 
   async function pollSession(session: Session) {
     try {
-      const response = await fetch(`/api/live/${session.id}?type=${session.type}`, { cache: "no-store" });
-      const payload = await response.json() as Snapshot | { error?: string };
-      if (!response.ok || !("pgn" in payload)) {
-        const error = "error" in payload && payload.error ? payload.error : `HTTP ${response.status}`;
+      const endpoint = `/api/live/${session.id}?type=${session.type}`;
+      const response = await fetch(endpoint, { cache: "no-store" });
+      const body = await response.text();
+      let payload: unknown;
+      try { payload = JSON.parse(body); }
+      catch {
+        const preview = body.replace(/\\s+/g, " ").slice(0, 180);
+        const error = `Observer API returned HTTP ${response.status} with a non-JSON response${preview ? `: ${preview}` : "."}`;
+        setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error, lastPolledAt: new Date().toISOString() } : s));
+        return;
+      }
+      if (!response.ok || !payload || typeof payload !== "object" || !("pgn" in payload)) {
+        const detail = payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+          ? payload.error : `HTTP ${response.status}`;
+        const error = response.ok ? detail : `Observer API HTTP ${response.status}: ${detail}`;
         setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error, lastPolledAt: new Date().toISOString() } : s));
         return;
       }
@@ -99,8 +110,9 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
           ? "Game completed and saved to the library."
           : snapshot.saveError || "Game completed, but could not be normalized into the library.");
       }
-    } catch {
-      setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: "Network error while checking the game.", lastPolledAt: new Date().toISOString() } : s));
+    } catch (error) {
+      const detail = error instanceof Error ? `${error.name}: ${error.message}` : "Unknown transport error";
+      setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: `Could not reach the observer endpoint (${detail}).`, lastPolledAt: new Date().toISOString() } : s));
     }
   }
 
