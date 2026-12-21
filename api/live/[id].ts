@@ -133,7 +133,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } else {
         // Some callback responses expose only the compact TCN move list.
         const moveText = tcnToPgn(moveList);
-        pgn = makePgn(headers, moveText, headers.Result || "*");
+        // TCN converters may emit zeroes for castling, while PGN SAN requires letter O.
+        const normalizedMoveText = moveText
+          .replace(/\\b0-0-0\\b/gi, "O-O-O")
+          .replace(/\\b0-0\\b/gi, "O-O");
+        pgn = makePgn(headers, normalizedMoveText, headers.Result || "*");
         parserStage = "pgn_parse";
         chess.loadPgn(pgn);
       }
