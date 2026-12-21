@@ -62,6 +62,13 @@ export async function getGame(id: string): Promise<Game | null> {
   return games.find(game => game.id === id) ?? null;
 }
 
+/** Returns one canonical game by its Chess.com source game ID. */
+export async function getGameBySourceGameId(sourceGameId: string): Promise<Game | null> {
+  if (!sourceGameId.trim()) return null;
+  const { games } = await readStoredGames();
+  return games.find(game => game.sourceGameId === sourceGameId) ?? null;
+}
+
 /** Upserts canonical games and reports inserts, updates and unchanged records. */
 export async function saveGamesWithStats(input: Game[]): Promise<GameSaveStats> {
   const incoming = StoredGamesSchema.safeParse(input);
