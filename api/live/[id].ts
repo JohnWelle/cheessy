@@ -70,14 +70,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!game) return res.status(502).json({ error: "Chess.com returned an unexpected game response.", requestId });
 
     const moveList = stringValue(game.moveList);
+    const upstreamPgn = stringValue(game.pgn).trim();
     const headers = headersFrom(game);
-    if (!moveList) return res.status(502).json({ error: "No move list is available for this game yet.", requestId });
+    if (!upstreamPgn && !moveList) return res.status(502).json({ error: "No game moves are available yet.", requestId });
 
     let chess: Chess;
     let pgn: string;
     try {
       chess = new Chess();
-      const upstreamPgn = stringValue(game.pgn).trim();
       if (upstreamPgn) {
         // Prefer Chess.com's own PGN whenever the callback provides it.
         chess.loadPgn(upstreamPgn);
