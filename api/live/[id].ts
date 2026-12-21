@@ -73,14 +73,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const headers = headersFrom(game);
     if (!moveList) return res.status(502).json({ error: "No move list is available for this game yet.", requestId });
 
-    let moveText: string;
     let chess: Chess;
     let pgn: string;
     try {
-      moveText = tcnToPgn(moveList);
-      pgn = makePgn(headers, moveText, headers.Result || "*");
       chess = new Chess();
-      chess.loadPgn(pgn);
+      const upstreamPgn = stringValue(game.pgn).trim();
+      if (upstreamPgn) {
+        // Prefer Chess.com's own PGN whenever the callback provides it.
+        chess.loadPgn(upstreamPgn);
+        pgn = chess.pgn({ maxWidth: 0 });
+      } else {
+        // Some callback responses expose only the compact TCN move list.
+        const moveText = tcnToPgn(moveList);
+        pgn = makePgn(headers, moveText, headers.Result || "*");
+        chess.loadPgn(pgn);
+      }
     } catch {
       return res.status(422).json({ error: "The current move list could not be reconstructed as a legal standard chess game.", requestId });
     }
