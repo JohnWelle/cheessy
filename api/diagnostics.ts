@@ -102,11 +102,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (events.length < 1 || events.length > MAX_EVENTS || !events.every(isDiagnosticEvent)) {
     return res.status(400).json({ error: `Expected 1–${MAX_EVENTS} valid diagnostic events.` });
   }
+  const validEvents = events as DiagnosticEvent[];
 
   let admission;
   try {
-    const gameIds = events
-      .filter((event): event is DiagnosticEvent => isDiagnosticEvent(event) && event.source === "observer")
+    const gameIds = validEvents
+      .filter(event => event.source === "observer")
       .map(event => event.sessionId as string);
     admission = await admitDiagnosticGames(gameIds);
   } catch {
@@ -115,7 +116,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // App diagnostics are independent of game slots. Observer events are only
   // persisted for game IDs admitted by the shared five-game registry.
-  const acceptedEvents = events.filter(event =>
+  const acceptedEvents = validEvents.filter(event =>
     event.source === "app" || admission.acceptedGameIds.includes(event.sessionId as string)
   );
   const serialized = acceptedEvents.map(event => JSON.stringify(event)).join("\n")
