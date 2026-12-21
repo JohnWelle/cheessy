@@ -39,7 +39,10 @@ function playerUsername(value: unknown): string {
 
 function sourceGameIdFromUrl(url?: string): string | undefined {
   if (!url) return undefined;
-  const segments = new URL(url).pathname.split("/").filter(Boolean);
+  let parsedUrl: URL;
+  try { parsedUrl = new URL(url); } catch { return undefined; }
+  if (parsedUrl.hostname !== "www.chess.com" && parsedUrl.hostname !== "chess.com") return undefined;
+  const segments = parsedUrl.pathname.split("/").filter(Boolean);
   const gameIndex = segments.findIndex((part, index) =>
     part === "game" && (segments[index + 1] === "live" || segments[index + 1] === "daily")
   );

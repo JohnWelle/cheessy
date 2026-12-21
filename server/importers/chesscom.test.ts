@@ -45,6 +45,7 @@ describe("chessComImporter", () => {
     expect(games).toHaveLength(3);
     expect(games[0].id).toBe("chesscom-known-id");
     expect(games[1].id).toMatch(/^chesscom-derived-[a-f0-9]{32}$/);
+    expect(games[1].sourceGameId).toBe("12345");
     expect(games[1].white).toBe("PlayerOne");
     expect(games[1].black).toBe("PlayerTwo");
     expect(games[1].timeControl).toBe("600+5");
