@@ -280,6 +280,37 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     }
   }
 
+  async function copyDiagnostics() {
+    if (!active) return;
+    const report = {
+      reportVersion: 1,
+      exportedAt: new Date().toISOString(),
+      session: {
+        id: active.id,
+        type: active.type,
+        url: active.url,
+        status: active.status,
+        startedAt: active.startedAt,
+        firstDataAt: active.firstDataAt,
+        lastPolledAt: active.lastPolledAt,
+        moveCount: active.moveCount,
+        fen: active.fen,
+        headers: active.headers,
+        pgn: active.pgn,
+        error: active.error
+      },
+      pollHistory: active.pollHistory ?? [],
+      parserDiagnostics: active.debugParser ? JSON.parse(active.debugParser) : null,
+      rawCallbackPayload: active.debugPayload ?? null
+    };
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+      setMessage("Observer diagnostics copied to clipboard.");
+    } catch {
+      setMessage("Clipboard access failed. Allow clipboard access and try again.");
+    }
+  }
+
   function saveNote() {
     if (!active || !noteDraft.trim()) return;
     const note: Note = {
@@ -339,6 +370,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
                 <span>{sample.requestDurationMs} ms{sample.upstreamDurationMs !== undefined ? ` / ${sample.upstreamDurationMs}` : ""}</span>
               </div>)}
             </div>
+            <button type="button" onClick={copyDiagnostics}>Copy diagnostics</button>
           </details>
           {active.error && <div className="observer-error">
             <p>{active.error} · Retrying automatically.</p>
