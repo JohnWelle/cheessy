@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import type { Game } from "./types";
 import { GameSchema } from "./schemas/game";
 import { sampleGames } from "./lib/sampleGames";
-import { queueDiagnostic } from "./lib/diagnostics";
+import { getDiagnosticsTransportSnapshot, queueDiagnostic } from "./lib/diagnostics";
+import type { DiagnosticsTransportEvent } from "./lib/diagnostics";
 import Games from "./pages/Games";
 import GamePage from "./pages/Game";
 import Stats from "./pages/Stats";
 import LiveObserver from "./pages/LiveObserver";
 
 declare const __BUILD_ID__: string;
-
 type View = "games" | "stats" | "observer";
 type Diagnostic = {
   at: string; method: string; endpoint: string; status: number | string;
@@ -27,9 +27,22 @@ export default function App() {
   const [usingDemoData, setUsingDemoData] = useState(false);
   const [viewerUsername] = useState(() => localStorage.getItem("cheessy.username")?.trim() ?? "");
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
+  const [transportEvents, setTransportEvents] = useState<DiagnosticsTransportEvent[]>([]);
+  const [transportSnapshot, setTransportSnapshot] = useState(getDiagnosticsTransportSnapshot());
   const [debugOpen, setDebugOpen] = useState(true);
   const [fetchingLatest, setFetchingLatest] = useState(false);
   const [importMessage, setImportMessage] = useState("");
+
+  useEffect(() => {
+    const handleTransport = (event: Event) => {
+      const detail = (event as CustomEvent<DiagnosticsTransportEvent>).detail;
+      setTransportEvents(previous => [detail, ...previous].slice(0, 50));
+      setTransportSnapshot(getDiagnosticsTransportSnapshot());
+    };
+    window.addEventListener("cheessy:diagnostics-transport", handleTransport);
+    return () => window.removeEventListener("cheessy:diagnostics-transport", handleTransport);
+  }, []);
+
   function recordDiagnostic(entry: Diagnostic) {
     setDiagnostics(previous => [entry, ...previous].slice(0, 30));
     const { at, ...data } = entry;
@@ -73,7 +86,9 @@ export default function App() {
   useEffect(() => { void (async () => { await loadGames(); await runFetchLatest(); })(); }, []);
   const diagnosticReport = JSON.stringify({
     app: "Cheessy", buildId: __BUILD_ID__, page: window.location.href.split("?")[0], userAgent: navigator.userAgent,
-    generatedAt: new Date().toISOString(), usingDemoData, gameCount: games.length, events: diagnostics
+    generatedAt: new Date().toISOString(), usingDemoData, gameCount: games.length,
+    transport: { ...transportSnapshot, recentEvents: transportEvents },
+    events: diagnostics
   }, null, 2);
   async function copyDiagnostics() {
     try { await navigator.clipboard.writeText(diagnosticReport); setImportMessage("Diagnostics copied to clipboard."); }
@@ -100,16 +115,18 @@ export default function App() {
         : <Stats games={games} viewerUsername={viewerUsername} />}
       <section className="debug-panel">
         <button className="debug-heading" onClick={() => setDebugOpen(value => !value)} aria-expanded={debugOpen}>
-          <span>Diagnostics <small>{diagnostics.length} events</small></span><span>{debugOpen ? "−" : "+"}</span>
+          <span>Diagnostics <small>{diagnostics.length} app events · {transportEvents.length} transport events</small></span><span>{debugOpen ? "−" : "+"}</span>
         </button>
         {debugOpen && <>
-          <p className="debug-help">Temporary troubleshooting tools. The report excludes secrets and PGN contents.</p>
+          <p className="debug-help">Upload queue: {transportSnapshot.queueDepth} pending · {transportSnapshot.sending ? "sending" : "idle"} · {transportSnapshot.retryCount} retries · {transportSnapshot.droppedEvents} dropped. Last success: {transportSnapshot.lastSuccessAt ?? "never"}.</p>
+          {transportSnapshot.lastFailure && <p className="debug-help" role="alert">Last diagnostics upload failure: {transportSnapshot.lastFailure}</p>}
+          <p className="debug-help">Temporary troubleshooting tools. Reports exclude secrets and PGN contents. Upload failures are recorded locally and are not recursively uploaded.</p>
           <div className="debug-import">
             <button className="primary" disabled={fetchingLatest} onClick={() => void runFetchLatest()}>{fetchingLatest ? "Checking Chess.com…" : "Fetch latest games"}</button>
           </div>
           {importMessage && <p className="debug-help" role="status">{importMessage}</p>}
           <div className="debug-actions"><button onClick={() => void loadGames()}>Retry game API</button><button onClick={() => void copyDiagnostics()}>Copy report</button><button onClick={() => setDiagnostics([])}>Clear</button></div>
-          <textarea className="debug-report" readOnly rows={Math.min(14, Math.max(5, diagnostics.length * 3 + 4))} value={diagnosticReport} />
+          <textarea className="debug-report" readOnly rows={Math.min(18, Math.max(7, diagnostics.length * 2 + transportEvents.length + 4))} value={diagnosticReport} />
         </>}
       </section>
     </main>
