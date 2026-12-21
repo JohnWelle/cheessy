@@ -86,6 +86,7 @@ export async function admitDiagnosticGames(
       await put(REGISTRY_PATH, JSON.stringify({ version: 1, games }), {
         access: "public",
         contentType: "application/json",
+        addRandomSuffix: false,
         allowOverwrite: Boolean(stored.etag),
         ...(stored.etag ? { ifMatch: stored.etag } : {})
       });
