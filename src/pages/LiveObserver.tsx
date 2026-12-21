@@ -10,6 +10,8 @@ type PollRecord = {
   tickAt: string;
   elapsedMs: number;
   requestDurationMs: number;
+  upstreamDurationMs?: number;
+  serverObservedAt?: string;
   httpStatus: number | null;
   gameAvailable: boolean;
   finished?: boolean;
@@ -153,7 +155,8 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
         const diagnostics = payload && typeof payload === "object" && "diagnostics" in payload && payload.diagnostics && typeof payload.diagnostics === "object"
           ? payload.diagnostics as Snapshot["diagnostics"] : undefined;
         recordPoll({
-          requestDurationMs, httpStatus, gameAvailable: false, error: detail,
+          requestDurationMs, upstreamDurationMs: diagnostics?.upstreamDurationMs, serverObservedAt: diagnostics?.observedAt,
+          httpStatus, gameAvailable: false, error: detail,
           gameStartTime: diagnostics?.gameStartTime, gameEndTime: diagnostics?.gameEndTime,
           lastMoveTime: diagnostics?.lastMoveTime, isLiveGame: diagnostics?.isLiveGame
         });
@@ -173,7 +176,8 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
         const diagnostics = payload && typeof payload === "object" && "diagnostics" in payload && payload.diagnostics && typeof payload.diagnostics === "object"
           ? payload.diagnostics as Snapshot["diagnostics"] : undefined;
         recordPoll({
-          requestDurationMs, httpStatus, gameAvailable: false, error: diagnostic,
+          requestDurationMs, upstreamDurationMs: diagnostics?.upstreamDurationMs, serverObservedAt: diagnostics?.observedAt,
+          httpStatus, gameAvailable: false, error: diagnostic,
           parserStage: payload && typeof payload === "object" && "parserStage" in payload && typeof payload.parserStage === "string" ? payload.parserStage : undefined,
           gameStartTime: diagnostics?.gameStartTime, gameEndTime: diagnostics?.gameEndTime,
           lastMoveTime: diagnostics?.lastMoveTime, isLiveGame: diagnostics?.isLiveGame,
@@ -184,7 +188,8 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
       }
       const snapshot = payload as Snapshot;
       recordPoll({
-        requestDurationMs, httpStatus, gameAvailable: true, finished: snapshot.finished,
+        requestDurationMs, upstreamDurationMs: snapshot.diagnostics?.upstreamDurationMs,
+        serverObservedAt: snapshot.diagnostics?.observedAt, httpStatus, gameAvailable: true, finished: snapshot.finished,
         moveCount: snapshot.moveCount, plyCount: snapshot.diagnostics?.plyCount,
         gameStartTime: snapshot.diagnostics?.gameStartTime,
         gameEndTime: snapshot.diagnostics?.gameEndTime,
@@ -325,7 +330,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
                 <span>+{formatDuration(sample.elapsedMs)}</span>
                 <span>{sample.httpStatus ?? "NET"}</span>
                 <span>{sample.gameAvailable ? `${sample.moveCount ?? sample.plyCount ?? "?"} plies` : sample.parserStage ? `${sample.parserStage} failed` : sample.error || "waiting"}</span>
-                <span>{sample.requestDurationMs} ms</span>
+                <span>{sample.requestDurationMs} ms{sample.upstreamDurationMs !== undefined ? ` / ${sample.upstreamDurationMs}` : ""}</span>
               </div>)}
             </div>
           </details>
