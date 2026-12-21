@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Game } from "./types";
 import { GameSchema } from "./schemas/game";
 import { sampleGames } from "./lib/sampleGames";
+import { queueDiagnostic } from "./lib/diagnostics";
 import Games from "./pages/Games";
 import GamePage from "./pages/Game";
 import Stats from "./pages/Stats";
@@ -9,7 +10,7 @@ import LiveObserver from "./pages/LiveObserver";
 
 declare const __BUILD_ID__: string;
 
- type View = "games" | "stats" | "observer";
+type View = "games" | "stats" | "observer";
 type Diagnostic = {
   at: string; method: string; endpoint: string; status: number | string;
   durationMs: number; requestId: string; outcome: string; detail?: string;
@@ -29,7 +30,10 @@ export default function App() {
   const [debugOpen, setDebugOpen] = useState(true);
   const [fetchingLatest, setFetchingLatest] = useState(false);
   const [importMessage, setImportMessage] = useState("");
-  function recordDiagnostic(entry: Diagnostic) { setDiagnostics(previous => [entry, ...previous].slice(0, 30)); }
+  function recordDiagnostic(entry: Diagnostic) {
+    setDiagnostics(previous => [entry, ...previous].slice(0, 30));
+    queueDiagnostic({ source: "app", at: entry.at, data: entry as unknown as Record<string, unknown> });
+  }
   async function loadGames() {
     const requestId = crypto.randomUUID(); const started = performance.now(); let diagnosticRecorded = false;
     try {
