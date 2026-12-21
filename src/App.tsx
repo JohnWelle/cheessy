@@ -32,7 +32,8 @@ export default function App() {
   const [importMessage, setImportMessage] = useState("");
   function recordDiagnostic(entry: Diagnostic) {
     setDiagnostics(previous => [entry, ...previous].slice(0, 30));
-    queueDiagnostic({ source: "app", at: entry.at, data: entry as unknown as Record<string, unknown> });
+    const { at, ...data } = entry;
+    queueDiagnostic({ source: "app", at, data: data as unknown as Record<string, unknown> });
   }
   async function loadGames() {
     const requestId = crypto.randomUUID(); const started = performance.now(); let diagnosticRecorded = false;
