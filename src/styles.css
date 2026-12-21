@@ -65,3 +65,23 @@ p,.muted,.section-heading>span,.section-heading>strong{color:#00ffff!important}
 .color-choice.selected{outline:2px solid #fff!important;outline-offset:1px!important;border-style:inset!important}
 @media(max-width:650px){.topbar{gap:6px!important}.topbar-caption{display:none}.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}.game-row{grid-template-columns:1fr auto;gap:6px!important}.opening-cell{grid-column:1;grid-row:2}.result{grid-column:2;grid-row:1/span 2}.stat-grid{grid-template-columns:repeat(2,1fr)}.stats-columns,.replay-layout{grid-template-columns:1fr}.board-wrap{max-width:560px}}
 @media(prefers-reduced-motion:reduce){.marquee-text span,.blink{animation:none!important}.marquee-text{white-space:normal!important}}
+
+/* More authentic personal-homepage chaos. */
+.app-shell{position:relative;isolation:isolate;overflow:hidden}
+.starfield{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;color:#ffff00;opacity:.8;font:22px/3 "Courier New",monospace;letter-spacing:7px;word-spacing:12px;text-shadow:0 0 5px #ff00ff;transform:rotate(-7deg) scale(1.12)}
+.site-marquee{overflow:hidden;white-space:nowrap;min-height:28px;background:#ff00ff!important;color:#ffff00!important;border:2px ridge #00ffff!important;font-weight:900;text-shadow:2px 2px #000}
+.site-marquee span{display:inline-block;min-width:max-content;animation:geo-marquee 11s linear infinite}
+.topbar{transform:rotate(-.35deg);margin:3px 0 8px!important;box-shadow:5px 4px 0 #ffff00,-4px -3px 0 #00ffff}
+.brand{transform:rotate(-4deg);display:inline-block}
+.brand-mark{transform:rotate(8deg);min-width:76px;min-height:48px}
+.main-content{position:relative}
+.notice{transform:rotate(.7deg);box-shadow:4px 4px 0 #00ffff}
+.section-heading{transform:rotate(-.6deg)}
+.game-table{transform:rotate(.4deg);box-shadow:5px 5px 0 #ffff00}
+.game-row:nth-child(odd){transform:translateX(5px) rotate(-.35deg)}
+.game-row:nth-child(even){transform:translateX(-3px) rotate(.25deg)}
+.footer{position:relative;margin-top:18px!important;transform:rotate(.3deg);background:#000044!important}
+.hit-counter{display:flex;justify-content:center;align-items:center;gap:7px;color:#00ff00!important;font:bold 12px "Courier New",monospace!important;background:#000!important;border:3px ridge #aaa!important;width:max-content;max-width:100%;margin:5px auto!important;padding:3px 7px!important;box-shadow:3px 3px #ff00ff}
+.hit-counter b{color:#ff3333!important;background:#220000!important;letter-spacing:2px;border:1px inset #ff6666!important;padding:2px 5px!important}
+.hit-counter .blink{color:#ffff00!important}
+@media(max-width:650px){.site-marquee{font-size:12px}.topbar{transform:rotate(-.7deg);margin-left:3px!important;margin-right:3px!important}.game-table{transform:rotate(.25deg)}.starfield{font-size:18px;letter-spacing:4px}}
