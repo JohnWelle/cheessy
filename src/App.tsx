@@ -61,7 +61,7 @@ export default function App() {
 
       <main className="main-content">
         {usingDemoData && (
-          <div className="notice" role="status">
+          <div className="notice blink" role="status">
             <strong>Demo library</strong>
             <span>The game store is not connected yet, so these are sample games.</span>
           </div>
@@ -73,7 +73,7 @@ export default function App() {
             ? <Games games={games} viewerUsername={viewerUsername} onOpen={setSelected} />
             : <Stats games={games} viewerUsername={viewerUsername} />}
       </main>
-      <footer className="footer">CHEESSY <span>·</span> REPLAY. REVIEW. IMPROVE.</footer>
+      <footer className="footer"><div className="marquee-text"><span>CHEESSY 1994 ✦ REPLAY ✦ REVIEW ✦ IMPROVE ✦ ASCII ART ✦ NO FRAMES? NO PROBLEM ✦</span></div></footer>
     </div>
   );
 }
