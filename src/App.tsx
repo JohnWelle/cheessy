@@ -7,7 +7,9 @@ import GamePage from "./pages/Game";
 import Stats from "./pages/Stats";
 import LiveObserver from "./pages/LiveObserver";
 
-type View = "games" | "stats" | "observer";
+declare const __BUILD_ID__: string;
+
+ type View = "games" | "stats" | "observer";
 type Diagnostic = {
   at: string; method: string; endpoint: string; status: number | string;
   durationMs: number; requestId: string; outcome: string; detail?: string;
@@ -65,7 +67,7 @@ export default function App() {
   }
   useEffect(() => { void (async () => { await loadGames(); await runFetchLatest(); })(); }, []);
   const diagnosticReport = JSON.stringify({
-    app: "Cheessy", page: window.location.href.split("?")[0], userAgent: navigator.userAgent,
+    app: "Cheessy", buildId: __BUILD_ID__, page: window.location.href.split("?")[0], userAgent: navigator.userAgent,
     generatedAt: new Date().toISOString(), usingDemoData, gameCount: games.length, events: diagnostics
   }, null, 2);
   async function copyDiagnostics() {
@@ -106,6 +108,6 @@ export default function App() {
         </>}
       </section>
     </main>
-    <footer className="footer">CHEESSY <span>·</span> REPLAY. REVIEW. IMPROVE.</footer>
+    <footer className="footer">CHEESSY <span>·</span> REPLAY. REVIEW. IMPROVE. <span>·</span> BUILD <code title={__BUILD_ID__}>{__BUILD_ID__ === "local" ? "local" : __BUILD_ID__.slice(0, 12)}</code></footer>
   </div>;
 }
