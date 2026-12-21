@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { Chess } from "chess.js";
 import type { PlayerColor } from "../types";
 import Board from "../components/Board";
@@ -113,7 +114,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
 
   useEffect(() => { setPly(replay?.moves.length ?? 0); }, [active?.id, replay?.moves.length]);
 
-  function addGame(event: React.FormEvent) {
+  function addGame(event: FormEvent) {
     event.preventDefault();
     const parsed = parseGameUrl(url);
     if (!parsed) { setMessage("Paste a valid Chess.com live or daily game URL."); return; }
@@ -145,7 +146,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     if (selectedId === id) setSelectedId(null);
   }
 
-  const orientation: PlayerColor = active?.headers.White ? "white" : "white";
+  const orientation: PlayerColor = "white";
   return <section className="observer">
     <div className="section-heading"><div><p className="eyebrow">LIVE STUDY</p><h2>Observer</h2></div><span>{sessions.filter(s => s.status !== "finished").length} active</span></div>
     <form className="observer-add" onSubmit={addGame}>
