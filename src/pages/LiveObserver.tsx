@@ -11,7 +11,9 @@ type PollRecord = {
   elapsedMs: number;
   requestDurationMs: number;
   upstreamDurationMs?: number;
+  upstreamStatus?: number;
   serverObservedAt?: string;
+  moveListLength?: number;
   httpStatus: number | null;
   gameAvailable: boolean;
   finished?: boolean;
@@ -155,8 +157,8 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
         const diagnostics = payload && typeof payload === "object" && "diagnostics" in payload && payload.diagnostics && typeof payload.diagnostics === "object"
           ? payload.diagnostics as Snapshot["diagnostics"] : undefined;
         recordPoll({
-          requestDurationMs, upstreamDurationMs: diagnostics?.upstreamDurationMs, serverObservedAt: diagnostics?.observedAt,
-          httpStatus, gameAvailable: false, error: detail,
+          requestDurationMs, upstreamDurationMs: diagnostics?.upstreamDurationMs, upstreamStatus: diagnostics?.upstreamStatus,
+          serverObservedAt: diagnostics?.observedAt, moveListLength: diagnostics?.moveListLength, httpStatus, gameAvailable: false, error: detail,
           gameStartTime: diagnostics?.gameStartTime, gameEndTime: diagnostics?.gameEndTime,
           lastMoveTime: diagnostics?.lastMoveTime, isLiveGame: diagnostics?.isLiveGame
         });
@@ -189,7 +191,8 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
       const snapshot = payload as Snapshot;
       recordPoll({
         requestDurationMs, upstreamDurationMs: snapshot.diagnostics?.upstreamDurationMs,
-        serverObservedAt: snapshot.diagnostics?.observedAt, httpStatus, gameAvailable: true, finished: snapshot.finished,
+        upstreamStatus: snapshot.diagnostics?.upstreamStatus, serverObservedAt: snapshot.diagnostics?.observedAt,
+        moveListLength: snapshot.diagnostics?.moveListLength, httpStatus, gameAvailable: true, finished: snapshot.finished,
         moveCount: snapshot.moveCount, plyCount: snapshot.diagnostics?.plyCount,
         gameStartTime: snapshot.diagnostics?.gameStartTime,
         gameEndTime: snapshot.diagnostics?.gameEndTime,
@@ -328,7 +331,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
               {[...(active.pollHistory ?? [])].reverse().slice(0, 30).map((sample, index) => <div key={sample.tickAt + index}>
                 <span>{new Date(sample.tickAt).toLocaleTimeString()}</span>
                 <span>+{formatDuration(sample.elapsedMs)}</span>
-                <span>{sample.httpStatus ?? "NET"}</span>
+                <span>{sample.httpStatus ?? "NET"}{sample.upstreamStatus !== undefined ? `/${sample.upstreamStatus}` : ""}</span>
                 <span>{sample.gameAvailable ? `${sample.moveCount ?? sample.plyCount ?? "?"} plies` : sample.parserStage ? `${sample.parserStage} failed` : sample.error || "waiting"}</span>
                 <span>{sample.requestDurationMs} ms{sample.upstreamDurationMs !== undefined ? ` / ${sample.upstreamDurationMs}` : ""}</span>
               </div>)}
