@@ -15,6 +15,17 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [usingDemoData, setUsingDemoData] = useState(false);
   const [viewerUsername] = useState(() => localStorage.getItem("cheessy.username")?.trim() ?? "");
+  const [visitorCount, setVisitorCount] = useState(0);
+
+  useEffect(() => {
+    try {
+      const next = Number(localStorage.getItem("cheessy.hit-counter") ?? "128") + 1;
+      localStorage.setItem("cheessy.hit-counter", String(next));
+      setVisitorCount(next);
+    } catch {
+      setVisitorCount(129);
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,6 +58,8 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <div className="starfield" aria-hidden="true">✦　⋆　✧　　 ✦　　｡ﾟ　✧　　⋆　✦　　　✧　　✦　⋆　　✧　　 ✦　　⋆　✧　　✦　　｡ﾟ　⋆　✦　　✧　　⋆　✦</div>
+      <div className="site-marquee"><span>★彡 WELCOME TO CHEESSY'S INTERNET CASTLE 彡★　 BEST VIEWED AT 800×600　★　SIGN MY GUESTBOOK　★　YOU ARE VISITOR NUMBER {String(visitorCount || 128).padStart(6, "0")}　★</span></div>
       <header className="topbar">
         <a className="brand" href="/" onClick={event => { event.preventDefault(); setSelected(null); setView("games"); }}>
           <span className="brand-mark">♞</span>
@@ -73,7 +86,7 @@ export default function App() {
             ? <Games games={games} viewerUsername={viewerUsername} onOpen={setSelected} />
             : <Stats games={games} viewerUsername={viewerUsername} />}
       </main>
-      <footer className="footer"><div className="marquee-text"><span>CHEESSY 1994 ✦ REPLAY ✦ REVIEW ✦ IMPROVE ✦ ASCII ART ✦ NO FRAMES? NO PROBLEM ✦</span></div></footer>
+      <footer className="footer"><div className="marquee-text"><span>★ THANKS FOR VISITING!!! ★ CHEESSY 1994 ★ UNDER CONSTRUCTION ★ TELL YOUR FRIENDS ★</span></div><div className="hit-counter">YOU ARE VISITOR <b>#{String(visitorCount || 128).padStart(6, "0")}</b> <span className="blink">◄ YOU ROCK ►</span></div></footer>
     </div>
   );
 }
