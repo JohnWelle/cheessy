@@ -41,6 +41,7 @@ type Session = {
   pollHistory?: PollRecord[];
   error?: string;
   debugPayload?: string;
+  debugParser?: string;
   notes: Note[];
 };
 type Snapshot = {
@@ -174,6 +175,8 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
           : undefined;
         const parserError = payload && typeof payload === "object" && "parserError" in payload && typeof payload.parserError === "string"
           ? payload.parserError : undefined;
+        const debugParser = payload && typeof payload === "object" && "debugParser" in payload
+          ? JSON.stringify(payload.debugParser, null, 2) : undefined;
         const diagnostic = parserError ? `${error} · ${parserError}` : error;
         const diagnostics = payload && typeof payload === "object" && "diagnostics" in payload && payload.diagnostics && typeof payload.diagnostics === "object"
           ? payload.diagnostics as Snapshot["diagnostics"] : undefined;
@@ -185,7 +188,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
           lastMoveTime: diagnostics?.lastMoveTime, isLiveGame: diagnostics?.isLiveGame,
           plyCount: diagnostics?.plyCount
         });
-        setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: diagnostic, debugPayload, lastPolledAt: new Date().toISOString() } : s));
+        setSessions(previous => previous.map(s => s.id === session.id ? { ...s, error: diagnostic, debugPayload, debugParser, lastPolledAt: new Date().toISOString() } : s));
         return;
       }
       const snapshot = payload as Snapshot;
@@ -339,6 +342,10 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
           </details>
           {active.error && <div className="observer-error">
             <p>{active.error} · Retrying automatically.</p>
+            {active.debugParser && <details>
+              <summary>Parser input/output diagnostics</summary>
+              <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 420, overflow: "auto", fontSize: 12 }}>{active.debugParser}</pre>
+            </details>}
             {active.debugPayload && <details>
               <summary>Raw Chess.com callback payload</summary>
               <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 420, overflow: "auto", fontSize: 12 }}>{active.debugPayload}</pre>
