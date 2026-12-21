@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { admitDiagnosticGames } from "../server/services/diagnosticSessions.js";
 
 const REPOSITORY = "JohnWelle/cheessy-doodles";
 const BRANCH = "main";
@@ -39,7 +40,8 @@ function isDiagnosticEvent(value: unknown): value is DiagnosticEvent {
   if (!((event.source === "app" || event.source === "observer")
     && typeof event.at === "string" && Number.isFinite(Date.parse(event.at))
     && typeof event.buildId === "string" && event.buildId.length <= 128
-    && (event.sessionId === undefined || (typeof event.sessionId === "string" && /^\\d{1,20}$/.test(event.sessionId)))
+    && (event.sessionId === undefined || (typeof event.sessionId === "string" && /^\d{1,20}$/.test(event.sessionId)))
+    && (event.source !== "observer" || typeof event.sessionId === "string")
     && !!event.data && typeof event.data === "object" && !Array.isArray(event.data))) return false;
 
   const allowed = event.source === "app" ? APP_FIELDS : OBSERVER_FIELDS;
@@ -101,9 +103,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: `Expected 1–${MAX_EVENTS} valid diagnostic events.` });
   }
 
-  const serialized = events.map(event => JSON.stringify(event)).join("\n") + "\n";
+  let admission;
+  try {
+    const gameIds = events
+      .filter((event): event is DiagnosticEvent => isDiagnosticEvent(event) && event.source === "observer")
+      .map(event => event.sessionId as string);
+    admission = await admitDiagnosticGames(gameIds);
+  } catch {
+    return res.status(503).json({ error: "The active diagnostic-game registry is unavailable." });
+  }
+
+  // App diagnostics are independent of game slots. Observer events are only
+  // persisted for game IDs admitted by the shared five-game registry.
+  const acceptedEvents = events.filter(event =>
+    event.source === "app" || admission.acceptedGameIds.includes(event.sessionId as string)
+  );
+  const serialized = acceptedEvents.map(event => JSON.stringify(event)).join("\n")
+    + (acceptedEvents.length ? "\n" : "");
   if (Buffer.byteLength(serialized, "utf8") > MAX_REQUEST_BYTES) {
     return res.status(413).json({ error: "Diagnostic batch is too large." });
+  }
+  const rejectedGameIds = admission.rejectedGameIds;
+  if (acceptedEvents.length === 0) {
+    return res.status(200).json({
+      written: 0, path: null, rejectedGameIds,
+      activeGameCount: admission.activeGameCount,
+      maxActiveGames: admission.maxActiveGames
+    });
   }
   const date = new Date().toISOString().slice(0, 10);
   const path = `logs/${date}.jsonl`;
@@ -142,7 +168,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         })
       });
       if (writeResponse.ok) {
-        return res.status(200).json({ written: events.length, path });
+        return res.status(200).json({
+          written: acceptedEvents.length, path, rejectedGameIds,
+          activeGameCount: admission.activeGameCount,
+          maxActiveGames: admission.maxActiveGames
+        });
       }
       if (writeResponse.status !== 409 && writeResponse.status !== 422) {
         throw new Error(`GitHub write failed with HTTP ${writeResponse.status}`);
