@@ -1,0 +1,144 @@
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+
+const REPOSITORY = "JohnWelle/cheessy-doodles";
+const BRANCH = "main";
+const MAX_EVENTS = 20;
+const MAX_REQUEST_BYTES = 64 * 1024;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const RATE_WINDOW_MS = 60_000;
+const RATE_LIMIT = 20;
+
+type DiagnosticEvent = {
+  source: "app" | "observer";
+  at: string;
+  buildId: string;
+  sessionId?: string;
+  data: Record<string, unknown>;
+};
+
+type GitHubContent = { sha?: string; content?: string };
+
+const requestCounts = new Map<string, { startedAt: number; count: number }>();
+
+function getClientKey(req: VercelRequest): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  return (Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0])?.trim() || "unknown";
+}
+
+function isDiagnosticEvent(value: unknown): value is DiagnosticEvent {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const event = value as Record<string, unknown>;
+  return (event.source === "app" || event.source === "observer")
+    && typeof event.at === "string" && Number.isFinite(Date.parse(event.at))
+    && typeof event.buildId === "string" && event.buildId.length <= 128
+    && (event.sessionId === undefined || (typeof event.sessionId === "string" && /^\d{1,20}$/.test(event.sessionId)))
+    && !!event.data && typeof event.data === "object" && !Array.isArray(event.data);
+}
+
+function rateLimited(key: string): boolean {
+  const now = Date.now();
+  const current = requestCounts.get(key);
+  if (!current || now - current.startedAt >= RATE_WINDOW_MS) {
+    requestCounts.set(key, { startedAt: now, count: 1 });
+    return false;
+  }
+  current.count += 1;
+  return current.count > RATE_LIMIT;
+}
+
+async function githubRequest(path: string, token: string, init?: RequestInit): Promise<Response> {
+  return fetch(`https://api.github.com/repos/${REPOSITORY}/contents/${path}`, {
+    ...init,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(init?.headers ?? {})
+    }
+  });
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).end();
+  }
+
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  if (origin && host && new URL(origin).host !== host) {
+    return res.status(403).json({ error: "Cross-origin diagnostic writes are not allowed." });
+  }
+  if (rateLimited(getClientKey(req))) return res.status(429).json({ error: "Diagnostic upload rate limit exceeded." });
+
+  const token = process.env.DOODLES_GITHUB_TOKEN;
+  if (!token) return res.status(503).json({ error: "Diagnostic storage is not configured." });
+
+  const body = req.body && typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+  if (!body || typeof body !== "object" || !Array.isArray((body as { events?: unknown }).events)) {
+    return res.status(400).json({ error: "Expected an events array." });
+  }
+  const events = (body as { events: unknown[] }).events;
+  if (events.length < 1 || events.length > MAX_EVENTS || !events.every(isDiagnosticEvent)) {
+    return res.status(400).json({ error: `Expected 1–${MAX_EVENTS} valid diagnostic events.` });
+  }
+
+  const serialized = events.map(event => JSON.stringify(event)).join("\n") + "\n";
+  if (Buffer.byteLength(serialized, "utf8") > MAX_REQUEST_BYTES) {
+    return res.status(413).json({ error: "Diagnostic batch is too large." });
+  }
+  // These logs are for operational metadata only, never game or parser payloads.
+  if (events.some(event => Object.keys(event.data).some(key =>
+    /^(pgn|fen|rawCallbackPayload|debugPayload|headers|notes)$/i.test(key)
+  ))) {
+    return res.status(400).json({ error: "Diagnostic batches must not contain game content." });
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  const path = `logs/${date}.jsonl`;
+  const apiPath = `${path}?ref=${BRANCH}`;
+
+  try {
+    // Contents API updates are read/modify/write. Retry SHA conflicts caused by
+    // overlapping batches from multiple tabs or concurrent Vercel invocations.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const currentResponse = await githubRequest(apiPath, token);
+      let existing = "";
+      let sha: string | undefined;
+      if (currentResponse.status === 200) {
+        const current = await currentResponse.json() as GitHubContent;
+        if (typeof current.content === "string") {
+          existing = Buffer.from(current.content.replace(/\s/g, ""), "base64").toString("utf8");
+        }
+        sha = current.sha;
+      } else if (currentResponse.status !== 404) {
+        throw new Error(`GitHub read failed with HTTP ${currentResponse.status}`);
+      }
+
+      const combined = existing + serialized;
+      if (Buffer.byteLength(combined, "utf8") > MAX_FILE_BYTES) {
+        return res.status(507).json({ error: "Today's diagnostic log reached its size limit." });
+      }
+
+      const writeResponse = await githubRequest(path, token, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `Append diagnostic batch ${date}`,
+          content: Buffer.from(combined, "utf8").toString("base64"),
+          branch: BRANCH,
+          ...(sha ? { sha } : {})
+        })
+      });
+      if (writeResponse.ok) {
+        return res.status(200).json({ written: events.length, path });
+      }
+      if (writeResponse.status !== 409 && writeResponse.status !== 422) {
+        throw new Error(`GitHub write failed with HTTP ${writeResponse.status}`);
+      }
+    }
+    return res.status(409).json({ error: "Could not append diagnostics because the log changed concurrently. The client will retry." });
+  } catch {
+    return res.status(502).json({ error: "Could not write diagnostics to the companion repository." });
+  }
+}
