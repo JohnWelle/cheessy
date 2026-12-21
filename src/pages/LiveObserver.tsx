@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import type { FormEvent } from "react";
 import { Chess } from "chess.js";
 import type { PlayerColor } from "../types";
 import Board from "../components/Board";
