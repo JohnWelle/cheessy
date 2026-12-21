@@ -60,6 +60,7 @@ export function normalizeImportedGame(imported: ImportedGame): NormalizeGameResu
 
   const game = GameSchema.safeParse({
     id: imported.id,
+    ...(imported.sourceGameId ? { sourceGameId: imported.sourceGameId } : {}),
     source: imported.source,
     date,
     white,

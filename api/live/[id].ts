@@ -105,6 +105,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const result = headers.Result || "*";
       const imported: ImportedGame = {
         id: stableId,
+        sourceGameId: id,
         source: "chesscom",
         date: headers.Date || "",
         white: headers.White || "",
