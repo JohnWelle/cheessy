@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { Chess } from "chess.js";
 import { tcnToPgn } from "chess-tcn";
 import { normalizeImportedGame } from "../../server/transformers/game.js";
-import { saveGamesWithStats } from "../../server/services/store.js";
+import { getGame, getGameBySourceGameId, saveGamesWithStats } from "../../server/services/store.js";
 import type { ImportedGame } from "../../server/importers/types.js";
 
 type JsonObject = Record<string, unknown>;
@@ -69,9 +69,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const game = readGame(payload);
     if (!game) return res.status(502).json({ error: "Chess.com returned an unexpected game response.", requestId });
 
+    const headers = headersFrom(game);
+    const finished = game.isFinished === true || (numberValue(game.endTime) !== null && numberValue(game.endTime)! > 0);
+    const gameUuid = stringValue(game.uuid);
+    const stableId = gameUuid ? `chesscom-${gameUuid}` : `chesscom-live-${id}`;
+
+    // The canonical library contains completed games only. If this game is
+    // already there, use its trusted PGN for the Observer and never rewrite it
+    // from a callback snapshot (which may differ or be malformed).
+    if (finished) {
+      const existing = await getGame(stableId) ?? await getGameBySourceGameId(id);
+      if (existing) {
+        const storedChess = new Chess();
+        storedChess.loadPgn(existing.pgn);
+        const storedMoves = storedChess.history();
+        const storedHeaders = {
+          ...headers,
+          White: headers.White || existing.white,
+          Black: headers.Black || existing.black,
+          Result: headers.Result || existing.result,
+          Date: headers.Date || existing.date,
+          ECO: headers.ECO || existing.eco,
+          Opening: headers.Opening || existing.opening,
+          TimeControl: headers.TimeControl || existing.timeControl
+        };
+        res.setHeader("Cache-Control", "no-store");
+        return res.status(200).json({
+          gameId: id,
+          gameType: type,
+          finished: true,
+          plyCount: storedMoves.length,
+          moveCount: storedMoves.length,
+          currentFen: storedChess.fen(),
+          pgn: existing.pgn,
+          headers: storedHeaders,
+          lastMove: storedMoves.at(-1) ?? null,
+          saved: null,
+          saveStatus: "already_present",
+          saveError: null,
+          source: "canonical-library"
+        });
+      }
+    }
+
     const moveList = stringValue(game.moveList);
     const upstreamPgn = stringValue(game.pgn).trim();
-    const headers = headersFrom(game);
     if (!upstreamPgn && !moveList) return res.status(502).json({ error: "No game moves are available yet.", requestId });
 
     let chess: Chess;
@@ -100,9 +142,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    const finished = game.isFinished === true || (numberValue(game.endTime) !== null && numberValue(game.endTime)! > 0);
-    const gameUuid = stringValue(game.uuid);
-    const stableId = gameUuid ? `chesscom-${gameUuid}` : `chesscom-live-${id}`;
     const currentFen = chess.fen();
     const moves = chess.history();
     let saved: { newGames: number; updatedGames: number; unchangedGames: number } | null = null;
