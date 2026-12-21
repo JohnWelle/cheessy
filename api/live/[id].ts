@@ -123,6 +123,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let chess: Chess;
     let pgn: string;
     let parserStage: "tcn_decode" | "pgn_parse" = "tcn_decode";
+    const debugParser: Record<string, unknown> = {
+      inputSource: upstreamPgn ? "chess.com-pgn" : "tcn-moveList",
+      initialFen: headers.FEN || null,
+      moveListLength: moveList.length,
+      moveListPrefix: moveList.slice(0, 120),
+      upstreamPgnLength: upstreamPgn.length,
+      upstreamPgnPrefix: upstreamPgn.slice(0, 500)
+    };
     try {
       chess = new Chess();
       if (upstreamPgn) {
@@ -133,11 +141,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } else {
         // Some callback responses expose only the compact TCN move list.
         const moveText = tcnToPgn(moveList);
+        debugParser.decodedMoveTextLength = moveText.length;
+        debugParser.decodedMoveText = moveText;
         // TCN converters may emit zeroes for castling, while PGN SAN requires letter O.
         const normalizedMoveText = moveText
           .replace(/\b0-0-0\b/gi, "O-O-O")
           .replace(/\b0-0\b/gi, "O-O");
+        debugParser.normalizedMoveText = normalizedMoveText;
         pgn = makePgn(headers, normalizedMoveText, headers.Result || "*");
+        debugParser.generatedPgn = pgn;
         parserStage = "pgn_parse";
         chess.loadPgn(pgn);
       }
@@ -162,6 +174,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
         debugPayload: serialized.slice(0, maxDebugLength),
         debugPayloadTruncated: serialized.length > maxDebugLength,
+        debugParser,
         requestId
       });
     }
