@@ -6,6 +6,8 @@ import Board from "../components/Board";
 import MoveList from "../components/MoveList";
 import { queueDiagnostic } from "../lib/diagnostics";
 
+const MAX_ACTIVE_GAMES = 5;
+
 type Note = { id: string; ply: number; fen: string; text: string; createdAt: string };
 type PollRecord = {
   tickAt: string;
@@ -250,6 +252,17 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [sessions.map(s => `${s.id}:${s.status}`).join("|")]);
 
+  useEffect(() => {
+    const handleRejected = (event: Event) => {
+      const gameIds = (event as CustomEvent<{ gameIds?: string[] }>).detail?.gameIds ?? [];
+      setMessage(gameIds.length
+        ? `Server diagnostic limit reached (5 active games). Logging was not admitted for: ${gameIds.join(", ")}. It will be retried as slots become available.`
+        : "Server diagnostic limit reached (5 active games).");
+    };
+    window.addEventListener("cheessy:diagnostics-rejected", handleRejected);
+    return () => window.removeEventListener("cheessy:diagnostics-rejected", handleRejected);
+  }, []);
+
   useEffect(() => { setPly(replay?.moves.length ?? 0); }, [active?.id, replay?.moves.length]);
 
   function addGameFromUrl(raw: string) {
@@ -257,6 +270,11 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     if (!parsed) { setMessage("Paste a valid Chess.com game URL."); return; }
     const existing = sessions.find(s => s.id === parsed.id);
     if (existing) { setSelectedId(existing.id); setMessage("That game is already in your observer list."); setUrl(""); return; }
+    const activeCount = sessions.filter(s => s.status !== "finished").length;
+    if (activeCount >= MAX_ACTIVE_GAMES) {
+      setMessage(`Observer limit reached: at most ${MAX_ACTIVE_GAMES} unfinished games can be observed at once. Remove or finish a session first.`);
+      return;
+    }
     const next: Session = {
       ...parsed, status: "observing", headers: {}, pgn: "", fen: new Chess().fen(),
       moveCount: 0, lastPolledAt: "", startedAt: new Date().toISOString(), pollHistory: [], notes: []
@@ -331,7 +349,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
 
   const orientation: PlayerColor = "white";
   return <section className="observer">
-    <div className="section-heading"><div><p className="eyebrow">LIVE STUDY</p><h2>Observer</h2></div><span>{sessions.filter(s => s.status !== "finished").length} active</span></div>
+    <div className="section-heading"><div><p className="eyebrow">LIVE STUDY</p><h2>Observer</h2></div><span>{sessions.filter(s => s.status !== "finished").length} / {MAX_ACTIVE_GAMES} active</span></div>
     <form className="observer-add" onSubmit={addGame}>
       <input aria-label="Chess.com game URL" value={url} onChange={e => setUrl(e.target.value)} placeholder="Paste Chess.com game URL…" />
       <button type="button" onClick={pasteAndObserve}>Paste &amp; observe</button>
