@@ -32,8 +32,7 @@ export default function App() {
   const [viewerUsername] = useState(() => localStorage.getItem("cheessy.username")?.trim() ?? "");
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [debugOpen, setDebugOpen] = useState(true);
-  const [importSecret, setImportSecret] = useState("");
-  const [importing, setImporting] = useState(false);
+  const [fetchingLatest, setFetchingLatest] = useState(false);
   const [importMessage, setImportMessage] = useState("");
 
   function recordDiagnostic(entry: Diagnostic) {
@@ -72,34 +71,38 @@ export default function App() {
     }
   }
 
-  async function runImport() {
-    if (!importSecret.trim() || importing) return;
-    setImporting(true);
+  async function runFetchLatest() {
+    if (fetchingLatest) return;
+    setFetchingLatest(true);
     setImportMessage("");
     const requestId = crypto.randomUUID();
     const started = performance.now();
     try {
-      const response = await fetch("/api/import", {
+      const response = await fetch("/api/fetchLatest", {
         method: "POST",
-        headers: { Authorization: `Bearer ${importSecret}`, "x-request-id": requestId }
+        headers: { "x-request-id": requestId }
       });
       const body = await response.text();
       const durationMs = Math.round(performance.now() - started);
       let detail = body;
       try { detail = JSON.stringify(JSON.parse(body), null, 2); } catch { /* retain response text */ }
-      recordDiagnostic({ at: new Date().toISOString(), method: "POST", endpoint: "/api/import", status: response.status, durationMs, requestId, outcome: response.ok ? "Import completed" : "Import failed", detail: safeDetail(detail) });
-      setImportMessage(response.ok ? "Import completed. Reloading game library…" : `Import failed (HTTP ${response.status}). See diagnostics below.`);
+      recordDiagnostic({ at: new Date().toISOString(), method: "POST", endpoint: "/api/fetchLatest", status: response.status, durationMs, requestId, outcome: response.ok ? "Fetch latest completed" : "Fetch latest failed", detail: safeDetail(detail) });
+      setImportMessage(response.ok ? "Latest-games check completed. Reloading game library…" : `Fetch latest failed (HTTP ${response.status}). See diagnostics below.`);
       if (response.ok) await loadGames();
     } catch (error) {
-      recordDiagnostic({ at: new Date().toISOString(), method: "POST", endpoint: "/api/import", status: "NETWORK ERROR", durationMs: Math.round(performance.now() - started), requestId, outcome: "Import request failed", detail: error instanceof Error ? error.message : "Unknown client error" });
-      setImportMessage("Import request failed. See diagnostics below.");
+      recordDiagnostic({ at: new Date().toISOString(), method: "POST", endpoint: "/api/fetchLatest", status: "NETWORK ERROR", durationMs: Math.round(performance.now() - started), requestId, outcome: "Fetch latest request failed", detail: error instanceof Error ? error.message : "Unknown client error" });
+      setImportMessage("Fetch latest request failed. See diagnostics below.");
     } finally {
-      setImportSecret("");
-      setImporting(false);
+      setFetchingLatest(false);
     }
   }
 
-  useEffect(() => { void loadGames(); }, []);
+  useEffect(() => {
+    void (async () => {
+      await loadGames();
+      await runFetchLatest();
+    })();
+  }, []);
 
   const diagnosticReport = JSON.stringify({
     app: "Cheessy",
@@ -138,10 +141,8 @@ export default function App() {
           </button>
           {debugOpen && <>
             <p className="debug-help">Temporary troubleshooting tools. The report excludes secrets and PGN contents.</p>
-            <label className="debug-label" htmlFor="import-secret">Import secret (from Vercel environment variables)</label>
             <div className="debug-import">
-              <input id="import-secret" type="password" autoComplete="off" value={importSecret} onChange={event => setImportSecret(event.target.value)} placeholder="Paste IMPORT_SECRET here" />
-              <button className="primary" disabled={!importSecret.trim() || importing} onClick={() => void runImport()}>{importing ? "Importing…" : "Run import"}</button>
+              <button className="primary" disabled={fetchingLatest} onClick={() => void runFetchLatest()}>{fetchingLatest ? "Checking Chess.com…" : "Fetch latest games"}</button>
             </div>
             {importMessage && <p className="debug-help" role="status">{importMessage}</p>}
             <div className="debug-actions"><button onClick={() => void loadGames()}>Retry game API</button><button onClick={() => void copyDiagnostics()}>Copy report</button><button onClick={() => setDiagnostics([])}>Clear</button></div>

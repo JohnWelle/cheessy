@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { get, put } from "@vercel/blob";
 import type { Game } from "../../src/types.js";
-import { GameStorageError, getGame, listGames, saveGames } from "./store.js";
+import { GameStorageError, getGame, listGames, saveGames, saveGamesWithStats } from "./store.js";
 
 vi.mock("@vercel/blob", () => ({
   get: vi.fn(),
@@ -102,5 +102,17 @@ describe("game storage", () => {
     await saveGames([sampleGame]);
     await saveGames([second]);
     await expect(listGames()).resolves.toEqual([sampleGame, second]);
+  });
+
+  it("reports new, updated and unchanged games separately", async () => {
+    const second = { ...sampleGame, id: "chesscom-game-2" };
+    const changedSecond = { ...second, result: "0-1" as const };
+    const third = { ...sampleGame, id: "chesscom-game-3" };
+    await saveGames([sampleGame, second]);
+    await expect(saveGamesWithStats([sampleGame, changedSecond, third])).resolves.toEqual({
+      newGames: 1,
+      updatedGames: 1,
+      unchangedGames: 1
+    });
   });
 });

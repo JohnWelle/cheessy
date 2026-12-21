@@ -13,6 +13,12 @@ export class GameStorageError extends Error {
   }
 }
 
+export interface GameSaveStats {
+  newGames: number;
+  updatedGames: number;
+  unchangedGames: number;
+}
+
 async function readStoredGames(): Promise<{ games: Game[]; etag?: string }> {
   const blob = await get(GAMES_PATH, { access: "public", useCache: false });
   if (!blob) return { games: [] };
@@ -56,12 +62,8 @@ export async function getGame(id: string): Promise<Game | null> {
   return games.find(game => game.id === id) ?? null;
 }
 
-/**
- * Upserts canonical games by stable ID. Existing data is validated before it
- * can be replaced, and conditional writes prevent overwriting a concurrent
- * update when the file already exists.
- */
-export async function saveGames(input: Game[]): Promise<number> {
+/** Upserts canonical games and reports inserts, updates and unchanged records. */
+export async function saveGamesWithStats(input: Game[]): Promise<GameSaveStats> {
   const incoming = StoredGamesSchema.safeParse(input);
   if (!incoming.success) {
     throw new GameStorageError("Refusing to store games that do not match the game schema.");
@@ -76,21 +78,30 @@ export async function saveGames(input: Game[]): Promise<number> {
     uniqueIncoming.set(game.id, game);
   }
 
-  if (uniqueIncoming.size === 0) return 0;
+  if (uniqueIncoming.size === 0) {
+    return { newGames: 0, updatedGames: 0, unchangedGames: 0 };
+  }
 
   const stored = await readStoredGames();
   const merged = new Map(stored.games.map(game => [game.id, game]));
-  let changed = false;
+  let newGames = 0;
+  let updatedGames = 0;
+  let unchangedGames = 0;
 
   for (const [id, game] of uniqueIncoming) {
     const previous = merged.get(id);
-    if (!previous || JSON.stringify(previous) !== JSON.stringify(game)) {
+    if (!previous) {
+      newGames += 1;
       merged.set(id, game);
-      changed = true;
+    } else if (JSON.stringify(previous) !== JSON.stringify(game)) {
+      updatedGames += 1;
+      merged.set(id, game);
+    } else {
+      unchangedGames += 1;
     }
   }
 
-  if (changed) {
+  if (newGames + updatedGames > 0) {
     await put(GAMES_PATH, JSON.stringify([...merged.values()]), {
       access: "public",
       contentType: "application/json",
@@ -99,7 +110,13 @@ export async function saveGames(input: Game[]): Promise<number> {
     });
   }
 
-  return uniqueIncoming.size;
+  return { newGames, updatedGames, unchangedGames };
+}
+
+/** Backwards-compatible count of unique incoming records. */
+export async function saveGames(input: Game[]): Promise<number> {
+  const stats = await saveGamesWithStats(input);
+  return stats.newGames + stats.updatedGames + stats.unchangedGames;
 }
 
 export async function getAnnotations(_gameId: string) {
