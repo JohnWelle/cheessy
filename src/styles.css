@@ -67,3 +67,11 @@
 .observer-error{color:#e6a098;font-size:11px}
 @media(max-width:760px){.observer-layout,.observer-board-layout{grid-template-columns:1fr}.observer-sessions{order:2}.observer-main{order:1}}
 @media(max-width:480px){.observer-add{flex-direction:column}.observer-add .primary{width:100%}}
+
+.observer-diagnostics{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:11px;color:var(--muted)}
+.observer-diagnostics summary{cursor:pointer;color:var(--text);font-size:11px}
+.observer-diagnostics>p{margin:9px 0;font:10px "DM Mono",monospace}
+.observer-diagnostic-history{display:grid;gap:4px;max-height:220px;overflow:auto}
+.observer-diagnostic-history>div{display:grid;grid-template-columns:70px 48px 42px minmax(0,1fr) 52px;gap:7px;align-items:start;padding:4px 0;border-top:1px solid var(--line);font:9px "DM Mono",monospace}
+.observer-diagnostic-history>div span:nth-child(4){overflow-wrap:anywhere}
+@media(max-width:480px){.observer-diagnostic-history>div{grid-template-columns:58px 42px 32px minmax(0,1fr) 44px;gap:4px;font-size:8px}}
