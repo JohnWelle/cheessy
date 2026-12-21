@@ -4,6 +4,7 @@ import { Chess } from "chess.js";
 import type { PlayerColor } from "../types";
 import Board from "../components/Board";
 import MoveList from "../components/MoveList";
+import { queueDiagnostic } from "../lib/diagnostics";
 
 type Note = { id: string; ply: number; fen: string; text: string; createdAt: string };
 type PollRecord = {
@@ -124,6 +125,7 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
     const startedAt = session.startedAt || tickAt;
     const elapsedMs = Math.max(0, Date.now() - new Date(startedAt).getTime());
     const recordPoll = (record: Omit<PollRecord, "tickAt" | "elapsedMs">) => {
+      queueDiagnostic({ source: "observer", at: tickAt, sessionId: session.id, data: { gameType: session.type, elapsedMs, ...record } });
       setSessions(previous => previous.map(s => {
         if (s.id !== session.id) return s;
         const history = [...(s.pollHistory ?? []), { tickAt, elapsedMs, ...record }].slice(-500);
