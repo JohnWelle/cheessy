@@ -104,7 +104,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   const validEvents = events as DiagnosticEvent[];
 
-  let admission;
+  let admission: Awaited<ReturnType<typeof admitDiagnosticGames>>;
   try {
     const gameIds = validEvents
       .filter(event => event.source === "observer")
