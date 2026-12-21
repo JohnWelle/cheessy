@@ -127,6 +127,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       chess = new Chess();
       if (upstreamPgn) {
         // Prefer Chess.com's own PGN whenever the callback provides it.
+        parserStage = "pgn_parse";
         chess.loadPgn(upstreamPgn);
         pgn = chess.pgn({ maxWidth: 0 });
       } else {
