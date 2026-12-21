@@ -56,7 +56,7 @@ function toImportedGame(value: unknown): ImportedGame | null {
   const url = optionalString(game.url);
   const uuid = optionalString(game.uuid);
   const sourceGameId = url
-    ? /\\/(?:game|analysis\\/game)\\/(?:live|daily)\\/(\\d+)/i.exec(new URL(url).pathname)?.[1]
+    ? new URL(url).pathname.match(/\/(?:game|analysis\/game)\/(?:live|daily)\/(\d+)/i)?.[1]
     : undefined;
   const white = playerUsername(game.white) || pgnHeader(pgn, "White");
   const black = playerUsername(game.black) || pgnHeader(pgn, "Black");
