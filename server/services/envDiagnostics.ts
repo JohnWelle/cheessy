@@ -17,12 +17,13 @@ const SECRET_VARIABLES = new Set<string>([
 
 export function getEnvironmentDiagnostics() {
   return ENVIRONMENT_VARIABLES.map(name => {
-    const value = process.env[name];
-    const present = typeof value === "string" && value.length > 0;
+    const rawValue = process.env[name];
+    const value = typeof rawValue === "string" ? rawValue : "";
+    const present = value.length > 0;
     return {
       name,
       present,
-      length: present ? value.length : 0,
+      length: value.length,
       suffix: present && !SECRET_VARIABLES.has(name) ? value.slice(-5) : null
     };
   });
