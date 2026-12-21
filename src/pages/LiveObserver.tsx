@@ -25,7 +25,7 @@ type Snapshot = {
   plyCount: number; moveCount: number; currentFen: string; pgn: string;
   headers: Record<string, string>;
   saved: { newGames: number; updatedGames: number; unchangedGames: number } | null;
-  saveStatus: "not_completed" | "saved" | "normalization_failed";
+  saveStatus: "not_completed" | "saved" | "already_present" | "normalization_failed";
   saveError: string | null;
 };
 
@@ -113,9 +113,11 @@ export default function LiveObserver({ onLibraryUpdated }: { onLibraryUpdated: (
       }));
       if (snapshot.finished) {
         onLibraryUpdated();
-        setMessage(snapshot.saveStatus === "saved"
-          ? "Game completed and saved to the library."
-          : snapshot.saveError || "Game completed, but could not be normalized into the library.");
+        setMessage(snapshot.saveStatus === "already_present"
+          ? "Game was already in the library; kept the existing record."
+          : snapshot.saveStatus === "saved"
+            ? "Game completed and saved to the library."
+            : snapshot.saveError || "Game completed, but could not be normalized into the library.");
       }
     } catch (error) {
       const detail = error instanceof Error ? `${error.name}: ${error.message}` : "Unknown transport error";
