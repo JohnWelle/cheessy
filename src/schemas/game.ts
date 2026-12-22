@@ -5,6 +5,7 @@ export type PlayerColor = z.infer<typeof PlayerColorSchema>;
 
 export const GameSchema = z.object({
   id: z.string().min(1),
+  sourceGameId: z.string().min(1).optional(),
   source: z.string().min(1),
   date: z.string(),
   white: z.string().min(1),

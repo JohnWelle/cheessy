@@ -1,5 +1,6 @@
 export interface ImportedGame {
   id: string;
+  sourceGameId?: string;
   source: string;
   date: string;
   white: string;

@@ -33,6 +33,9 @@ Configure these environment variables in the Vercel project:
 
 - CHESSCOM_USERNAME: Chess.com username whose public games are imported.
 - IMPORT_SECRET: long random secret required as a Bearer token by POST /api/import.
+- DOODLES_GITHUB_TOKEN: GitHub token with Contents read/write access to the private `JohnWelle/cheessy-doodles` repository. Used only by the server-side diagnostics endpoint.
+
+The diagnostics endpoint also maintains a shared active-game registry in the existing Vercel Blob store. It admits at most five distinct game IDs globally; a game lease expires after two minutes without diagnostic activity. The Observer UI applies the same five-session limit within each tab, while the server enforces the global limit across tabs and clients. Rejected game IDs are reported in the Observer UI rather than silently evicting an existing session.
 
 Redeploy after changing environment variables.
 
