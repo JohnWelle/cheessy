@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
-import { GameSchema } from "../../src/schemas/game";
-import type { Game } from "../../src/types";
-import type { ImportedGame } from "../importers/types";
+import { GameSchema } from "../../src/schemas/game.js";
+import type { Game } from "../../src/types.js";
+import type { ImportedGame } from "../importers/types.js";
 
 export type NormalizeGameResult =
   | { ok: true; game: Game }

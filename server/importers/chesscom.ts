@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import type { GameImporter, ImportedGame } from "./types";
+import type { GameImporter, ImportedGame } from "./types.js";
 import {
   ChessComApiGameSchema,
   ChessComArchiveIndexSchema,
   ChessComMonthlyArchiveSchema
-} from "./chesscom.schema";
+} from "./chesscom.schema.js";
 
 export class ChessComImportError extends Error {
   constructor(message: string) {
@@ -12,6 +12,11 @@ export class ChessComImportError extends Error {
     this.name = "ChessComImportError";
   }
 }
+
+const CHESS_COM_HEADERS = {
+  "User-Agent": "Cheessy/0.1.0 (contact: long.john.schlong@dong.bong)",
+  Accept: "application/json"
+};
 
 function pgnHeader(pgn: string, name: string): string {
   return pgn.match(new RegExp("^\\[" + name + ' "([^"]*)"\\]$', "im"))?.[1] ?? "";
@@ -86,9 +91,7 @@ export const chessComImporter: GameImporter = {
   async fetchGames(username, since) {
     const indexUrl = "https://api.chess.com/pub/player/"
       + encodeURIComponent(username.toLowerCase()) + "/games/archives";
-    const indexResponse = await fetch(indexUrl, {
-      headers: { "User-Agent": "CHEESSY personal chess library" }
-    });
+    const indexResponse = await fetch(indexUrl, { headers: CHESS_COM_HEADERS });
     if (!indexResponse.ok) {
       throw new ChessComImportError("Chess.com archive index request failed (" + indexResponse.status + ").");
     }
@@ -114,9 +117,7 @@ export const chessComImporter: GameImporter = {
 
     const imported: ImportedGame[] = [];
     for (const url of archives) {
-      const response = await fetch(url, {
-        headers: { "User-Agent": "CHEESSY personal chess library" }
-      });
+      const response = await fetch(url, { headers: CHESS_COM_HEADERS });
       if (!response.ok) {
         console.warn(JSON.stringify({
           level: "warn",

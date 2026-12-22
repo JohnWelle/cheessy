@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { listGames } from "../server/services/store";
+import { listGames } from "../server/services/store.js";
 
 export default async function handler(_req: VercelRequest, res: VercelResponse) {
   try {
